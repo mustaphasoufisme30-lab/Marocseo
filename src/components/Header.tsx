@@ -34,7 +34,7 @@ export function Header({
             e.preventDefault();
             onFocusSearch();
           }}
-          className="font-display text-base font-bold tracking-tight text-slate-950 whitespace-nowrap shrink-0 sm:text-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700"
+          className="font-display text-[15px] font-bold tracking-tight text-slate-950 whitespace-nowrap shrink-0 sm:text-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700"
         >
           MarocSEO Audit
         </a>
@@ -93,7 +93,7 @@ export function Header({
               <span
                 role="status"
                 title="Search Console connectée"
-                className="inline-flex min-h-10 min-w-0 max-w-[132px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-2 text-xs font-semibold text-emerald-900 whitespace-nowrap sm:max-w-none sm:px-3 sm:text-sm"
+                className="inline-flex min-h-10 min-w-0 max-w-[120px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-2 text-xs font-semibold text-emerald-900 whitespace-nowrap sm:max-w-none sm:px-3 sm:text-sm"
               >
                 <CheckCircle2
                   className="h-4 w-4 text-emerald-700 shrink-0"
@@ -118,7 +118,8 @@ export function Header({
               type="button"
               onClick={onConnectGsc}
               disabled={isConnectingGsc}
-              className="inline-flex min-h-10 max-w-[162px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-70 whitespace-nowrap sm:max-w-none sm:gap-2 sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              aria-label="Connecter Google Search Console"
+              className="inline-flex min-h-10 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-70 whitespace-nowrap sm:gap-2 sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
             >
               {isConnectingGsc ? (
                 <>
@@ -126,12 +127,13 @@ export function Header({
                     className="h-4 w-4 animate-spin text-emerald-700 shrink-0"
                     aria-hidden="true"
                   />
-                  <span className="truncate">Connexion Google…</span>
+                  <span className="truncate">Connexion…</span>
                 </>
               ) : (
                 <>
                   <Link2 className="h-4 w-4 text-slate-600 shrink-0" aria-hidden="true" />
-                  <span className="truncate">Connecter Google Search Console</span>
+                  <span className="sm:hidden">Connecter GSC</span>
+                  <span className="hidden sm:inline">Connecter Google Search Console</span>
                 </>
               )}
             </button>

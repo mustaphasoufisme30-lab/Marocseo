@@ -116,6 +116,8 @@ export interface SearchConsoleSnapshot {
 
 export type SeoCrawlStatus = 'demo' | 'live' | 'blocked';
 
+export type SeoProxySource = 'server' | 'allorigins' | 'codetabs' | 'corsproxy';
+
 export interface AuditReport {
   url: string;
   domain: string;
@@ -125,7 +127,7 @@ export interface AuditReport {
   auditedAtIso: string;
   auditedAtLabel: string;
   seoCrawlStatus?: SeoCrawlStatus;
-  seoProxyUsed?: 'allorigins' | 'corsproxy' | null;
+  seoProxyUsed?: SeoProxySource | null;
   seoBlockedReason?: string | null;
   seoScore: number;
   seoPillars: SeoPillar[];

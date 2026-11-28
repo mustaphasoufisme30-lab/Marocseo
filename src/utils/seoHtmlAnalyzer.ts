@@ -4,14 +4,15 @@ import type {
   SeoCheckItem,
   SeoCrawlStatus,
   SeoPillar,
+  SeoProxySource,
 } from '../types/audit';
 
-export const PROXY_TIMEOUT_MS = 8000;
+export const PROXY_TIMEOUT_MS = 10000;
 
 export interface ProxyFetchSuccess {
   ok: true;
   html: string;
-  proxyUsed: 'allorigins' | 'corsproxy';
+  proxyUsed: SeoProxySource;
 }
 
 export interface ProxyFetchFailure {
@@ -24,7 +25,7 @@ export type ProxyFetchResult = ProxyFetchSuccess | ProxyFetchFailure;
 
 export interface LiveSeoAnalysisResult {
   seoCrawlStatus: SeoCrawlStatus;
-  seoProxyUsed: 'allorigins' | 'corsproxy' | null;
+  seoProxyUsed: SeoProxySource | null;
   seoBlockedReason: string | null;
   seoScore: number;
   seoPillars: SeoPillar[];
@@ -36,6 +37,7 @@ export interface LiveSeoAnalysisResult {
 interface FetchProxyOptions {
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  includeServerProxy?: boolean;
 }
 
 function isLikelyBlockedHtml(html: string): boolean {
@@ -69,24 +71,68 @@ export async function fetchHtmlViaCorsProxies(
 ): Promise<ProxyFetchResult> {
   const fetcher = options?.fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
   const timeoutMs = options?.timeoutMs ?? PROXY_TIMEOUT_MS;
+  const shouldTryServerProxy =
+    options?.includeServerProxy ??
+    (typeof window !== 'undefined' &&
+      typeof window.location?.origin === 'string' &&
+      window.location.origin.startsWith('http'));
 
   if (!fetcher) {
     return {
       ok: false,
       blocked: true,
-      reason: 'Client HTTP indisponible pour interroger les proxys CORS.',
+      reason: 'Client HTTP indisponible pour interroger les relais HTML.',
     };
   }
 
   const encoded = encodeURIComponent(targetUrl);
-  const allOriginsUrl = `https://api.allorigins.win/get?url=${encoded}`;
-  const corsProxyUrl = `https://corsproxy.io/?${encoded}`;
+  const failures: string[] = [];
 
-  let primaryError = 'Délai dépassé ou erreur réseau sur AllOrigins.';
+  // 1. Same-origin server/serverless proxy (/api/fetch-html) — fastest and immune to third-party CORS 403 blocks
+  if (shouldTryServerProxy) {
+    try {
+      const serverRes = await fetchWithTimeout(
+        `/api/fetch-html?url=${encoded}`,
+        fetcher,
+        timeoutMs,
+      );
+      const contentType = (serverRes.headers?.get?.('content-type') || '').toLowerCase();
+      if (serverRes.ok && (!contentType || contentType.includes('application/json'))) {
+        const payload = (await serverRes.json()) as {
+          contents?: unknown;
+          error?: unknown;
+        };
+        const contents = typeof payload.contents === 'string' ? payload.contents.trim() : '';
+        if (contents.length > 0 && !isLikelyBlockedHtml(contents)) {
+          return {
+            ok: true,
+            html: contents,
+            proxyUsed: 'server',
+          };
+        }
+        failures.push('Le relais serveur a reçu une page vide ou protégée anti-bot.');
+      } else if (serverRes.status !== 404) {
+        const errPayload = (await serverRes.json().catch(() => ({}))) as { error?: string };
+        failures.push(
+          errPayload.error
+            ? `Relais serveur : ${errPayload.error}`
+            : `Le relais serveur a répondu HTTP ${serverRes.status}.`,
+        );
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        failures.push('Le relais serveur a expiré après 10 secondes.');
+      }
+    }
+  }
 
-  // 1. Primary CORS proxy: api.allorigins.win/get?url=... (.contents)
+  // 2. Public CORS proxy: api.allorigins.win/get?url=... (.contents)
   try {
-    const res = await fetchWithTimeout(allOriginsUrl, fetcher, timeoutMs);
+    const res = await fetchWithTimeout(
+      `https://api.allorigins.win/get?url=${encoded}`,
+      fetcher,
+      timeoutMs,
+    );
     if (res.ok) {
       const payload = (await res.json()) as {
         contents?: unknown;
@@ -96,7 +142,7 @@ export async function fetchHtmlViaCorsProxies(
       const contents = typeof payload.contents === 'string' ? payload.contents.trim() : '';
 
       if (upstreamCode && upstreamCode >= 400) {
-        primaryError = `Le site cible a renvoyé un code HTTP ${upstreamCode} via AllOrigins.`;
+        failures.push(`AllOrigins : code HTTP ${upstreamCode}.`);
       } else if (contents.length > 0 && !isLikelyBlockedHtml(contents)) {
         return {
           ok: true,
@@ -104,22 +150,54 @@ export async function fetchHtmlViaCorsProxies(
           proxyUsed: 'allorigins',
         };
       } else {
-        primaryError = 'Réponse vide ou protégée (anti-bot/Cloudflare) via AllOrigins.';
+        failures.push('AllOrigins a reçu une réponse vide ou protégée.');
       }
     } else {
-      primaryError = `Le proxy AllOrigins a répondu HTTP ${res.status}.`;
+      failures.push(`AllOrigins a répondu HTTP ${res.status}.`);
     }
   } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
-      primaryError = 'Le proxy principal AllOrigins a expiré après 8 secondes.';
-    } else {
-      primaryError = 'Échec de connexion au proxy principal AllOrigins.';
-    }
+    failures.push(
+      err instanceof Error && err.name === 'AbortError'
+        ? 'AllOrigins a expiré.'
+        : 'AllOrigins est inaccessible.',
+    );
   }
 
-  // 2. Fallback CORS proxy: corsproxy.io/?...
+  // 3. Fallback CORS proxy: api.codetabs.com/v1/proxy?quest=...
   try {
-    const fallbackRes = await fetchWithTimeout(corsProxyUrl, fetcher, timeoutMs);
+    const codetabsRes = await fetchWithTimeout(
+      `https://api.codetabs.com/v1/proxy?quest=${encoded}`,
+      fetcher,
+      timeoutMs,
+    );
+    if (codetabsRes.ok) {
+      const html = (await codetabsRes.text()).trim();
+      if (html.length > 0 && !isLikelyBlockedHtml(html)) {
+        return {
+          ok: true,
+          html,
+          proxyUsed: 'codetabs',
+        };
+      }
+      failures.push('CodeTabs a reçu une page vide ou un défi anti-bot.');
+    } else {
+      failures.push(`CodeTabs a répondu HTTP ${codetabsRes.status}.`);
+    }
+  } catch (err) {
+    failures.push(
+      err instanceof Error && err.name === 'AbortError'
+        ? 'CodeTabs a expiré.'
+        : 'CodeTabs est inaccessible.',
+    );
+  }
+
+  // 4. Final fallback CORS proxy: corsproxy.io/?url=...
+  try {
+    const fallbackRes = await fetchWithTimeout(
+      `https://corsproxy.io/?url=${encoded}`,
+      fetcher,
+      timeoutMs,
+    );
     if (fallbackRes.ok) {
       const html = (await fallbackRes.text()).trim();
       if (html.length > 0 && !isLikelyBlockedHtml(html)) {
@@ -129,29 +207,26 @@ export async function fetchHtmlViaCorsProxies(
           proxyUsed: 'corsproxy',
         };
       }
-      return {
-        ok: false,
-        blocked: true,
-        reason: `${primaryError} Le relais corsproxy.io a également reçu une page vide ou un défi anti-bot.`,
-      };
+      failures.push('corsproxy.io a reçu une page vide ou un défi anti-bot.');
+    } else {
+      failures.push(`corsproxy.io a répondu HTTP ${fallbackRes.status}.`);
     }
-
-    return {
-      ok: false,
-      blocked: true,
-      reason: `${primaryError} Le relais de secours corsproxy.io a répondu HTTP ${fallbackRes.status}.`,
-    };
   } catch (err) {
-    const fallbackReason =
+    failures.push(
       err instanceof Error && err.name === 'AbortError'
-        ? 'Le relais de secours corsproxy.io a expiré après 8 secondes.'
-        : 'Le relais de secours corsproxy.io est inaccessible ou bloqué par le site cible.';
-    return {
-      ok: false,
-      blocked: true,
-      reason: `${primaryError} ${fallbackReason}`,
-    };
+        ? 'corsproxy.io a expiré.'
+        : 'corsproxy.io est inaccessible.',
+    );
   }
+
+  return {
+    ok: false,
+    blocked: true,
+    reason:
+      failures.length > 0
+        ? `Le site cible n’a pas pu être lu automatiquement (${failures.slice(0, 2).join(' ')}).`
+        : 'Le site cible bloque la lecture automatique du code HTML (pare-feu ou protection anti-bot).',
+  };
 }
 
 interface ProductSchemaSignals {
@@ -284,7 +359,7 @@ function extractCleanStoreName(titleText: string): string | null {
 export function analyzeMoroccoEcommerceHtml(
   html: string,
   targetUrl: string,
-  proxyUsed: 'allorigins' | 'corsproxy' = 'allorigins',
+  proxyUsed: SeoProxySource = 'server',
 ): LiveSeoAnalysisResult {
   const doc = new DOMParser().parseFromString(html, 'text/html');
 

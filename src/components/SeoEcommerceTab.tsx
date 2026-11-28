@@ -80,11 +80,15 @@ export function SeoEcommerceTab({
 
   const isBlocked = report.seoCrawlStatus === 'blocked';
   const proxyLabel =
-    report.seoProxyUsed === 'allorigins'
-      ? 'api.allorigins.win'
-      : report.seoProxyUsed === 'corsproxy'
-        ? 'corsproxy.io (relais de secours)'
-        : null;
+    report.seoProxyUsed === 'server'
+      ? 'Serveur MarocSEO (/api/fetch-html)'
+      : report.seoProxyUsed === 'allorigins'
+        ? 'api.allorigins.win'
+        : report.seoProxyUsed === 'codetabs'
+          ? 'api.codetabs.com (relais de secours)'
+          : report.seoProxyUsed === 'corsproxy'
+            ? 'corsproxy.io (relais de secours)'
+            : null;
 
   return (
     <div className="divide-y divide-slate-200">

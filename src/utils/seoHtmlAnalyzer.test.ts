@@ -97,58 +97,96 @@ test('analyzeMoroccoEcommerceHtml scores partial Schema.org Product when currenc
   assert.match(schemaCheck.summary, /availability/i);
 });
 
-test('fetchHtmlViaCorsProxies reads .contents from AllOrigins and falls back to corsproxy.io on failure', async () => {
-  // Primary succeeds
-  const primaryUrls: string[] = [];
-  const resPrimary = await fetchHtmlViaCorsProxies('https://boutique.ma', {
+test('fetchHtmlViaCorsProxies prioritizes /api/fetch-html server relay when enabled and falls back cleanly', async () => {
+  const serverUrls: string[] = [];
+  const resServer = await fetchHtmlViaCorsProxies('https://boutique.ma', {
+    includeServerProxy: true,
     fetchImpl: (async (url: RequestInfo | URL) => {
-      primaryUrls.push(String(url));
+      serverUrls.push(String(url));
       return {
         ok: true,
         status: 200,
-        json: async () => ({ contents: '<html><title>OK</title></html>', status: { http_code: 200 } }),
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ contents: '<html><title>Server Proxy OK</title></html>' }),
       } as Response;
     }) as typeof fetch,
   });
 
-  assert.equal(resPrimary.ok, true);
-  if (resPrimary.ok) {
-    assert.equal(resPrimary.proxyUsed, 'allorigins');
-    assert.match(resPrimary.html, /<title>OK<\/title>/);
+  assert.equal(resServer.ok, true);
+  if (resServer.ok) {
+    assert.equal(resServer.proxyUsed, 'server');
+    assert.match(resServer.html, /Server Proxy OK/);
   }
-  assert.equal(primaryUrls.length, 1);
-  assert.ok(primaryUrls[0].startsWith('https://api.allorigins.win/get?url='));
+  assert.equal(serverUrls.length, 1);
+  assert.ok(serverUrls[0].startsWith('/api/fetch-html?url='));
 
-  // Primary fails -> fallback corsproxy.io succeeds
+  // AllOrigins fails -> CodeTabs succeeds (avoiding corsproxy.io HTTP 403)
   const fallbackUrls: string[] = [];
-  const resFallback = await fetchHtmlViaCorsProxies('https://boutique.ma', {
+  const resCodeTabs = await fetchHtmlViaCorsProxies('https://boutique.ma', {
+    includeServerProxy: false,
     fetchImpl: (async (url: RequestInfo | URL) => {
       const s = String(url);
       fallbackUrls.push(s);
       if (s.includes('allorigins.win')) {
-        throw new Error('Network failure');
+        throw new Error('Timeout');
       }
-      return {
-        ok: true,
-        status: 200,
-        text: async () => '<html><title>Fallback OK</title></html>',
-      } as Response;
+      if (s.includes('codetabs.com')) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => '<html><title>CodeTabs OK</title></html>',
+        } as Response;
+      }
+      return { ok: false, status: 403, text: async () => '' } as Response;
     }) as typeof fetch,
   });
 
-  assert.equal(resFallback.ok, true);
-  if (resFallback.ok) {
-    assert.equal(resFallback.proxyUsed, 'corsproxy');
-    assert.match(resFallback.html, /Fallback OK/);
+  assert.equal(resCodeTabs.ok, true);
+  if (resCodeTabs.ok) {
+    assert.equal(resCodeTabs.proxyUsed, 'codetabs');
+    assert.match(resCodeTabs.html, /CodeTabs OK/);
   }
   assert.equal(fallbackUrls.length, 2);
-  assert.ok(fallbackUrls[1].startsWith('https://corsproxy.io/?'));
+  assert.ok(fallbackUrls[0].startsWith('https://api.allorigins.win/get?url='));
+  assert.ok(fallbackUrls[1].startsWith('https://api.codetabs.com/v1/proxy?quest='));
+
+  // AllOrigins + CodeTabs fail -> corsproxy.io succeeds
+  const corsUrls: string[] = [];
+  const resCorsProxy = await fetchHtmlViaCorsProxies('https://boutique.ma', {
+    includeServerProxy: false,
+    fetchImpl: (async (url: RequestInfo | URL) => {
+      const s = String(url);
+      corsUrls.push(s);
+      if (s.includes('corsproxy.io')) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => '<html><title>CorsProxy OK</title></html>',
+        } as Response;
+      }
+      return { ok: false, status: 502, text: async () => '', json: async () => ({}) } as Response;
+    }) as typeof fetch,
+  });
+
+  assert.equal(resCorsProxy.ok, true);
+  if (resCorsProxy.ok) {
+    assert.equal(resCorsProxy.proxyUsed, 'corsproxy');
+  }
+  assert.equal(corsUrls.length, 3);
+  assert.ok(corsUrls[2].startsWith('https://corsproxy.io/?url='));
 });
 
-test('runMoroccoSeoHtmlAudit returns clean blocked warning state when both CORS proxies fail', async () => {
+test('runMoroccoSeoHtmlAudit returns clean blocked warning state when all relays fail', async () => {
   const blocked = await runMoroccoSeoHtmlAudit('https://site-protege.ma', {
+    includeServerProxy: true,
     fetchImpl: (async () => {
-      return { ok: false, status: 403, text: async () => '', json: async () => ({}) } as Response;
+      return {
+        ok: false,
+        status: 403,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        text: async () => '',
+        json: async () => ({ error: 'Le site cible a répondu HTTP 403.' }),
+      } as Response;
     }) as typeof fetch,
   });
 
