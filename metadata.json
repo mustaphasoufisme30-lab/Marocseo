@@ -1,0 +1,6 @@
+{
+  "name": "MarocSEO Audit",
+  "description": "Plateforme d'audit SEO, PageSpeed et Google Search Console conçue pour les boutiques e-commerce marocaines.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
