@@ -24,6 +24,8 @@ export interface SeoCheckItem {
   recommendation: string;
   affectedPages: number;
   snippet?: string;
+  pointsEarned?: number;
+  pointsMax?: number;
 }
 
 export interface WebVitalMetric {
@@ -106,14 +108,19 @@ export interface SearchConsoleSnapshot {
   pages: GscPageRow[];
 }
 
+export type SeoCrawlStatus = 'demo' | 'live' | 'blocked';
+
 export interface AuditReport {
   url: string;
   domain: string;
   storeName: string;
-  platform: 'Shopify' | 'WooCommerce' | 'YouCan' | 'PrestaShop';
+  platform: 'Shopify' | 'WooCommerce' | 'YouCan' | 'PrestaShop' | 'Site E-commerce';
   marketSummary: string;
   auditedAtIso: string;
   auditedAtLabel: string;
+  seoCrawlStatus?: SeoCrawlStatus;
+  seoProxyUsed?: 'allorigins' | 'corsproxy' | null;
+  seoBlockedReason?: string | null;
   seoScore: number;
   seoPillars: SeoPillar[];
   seoChecks: SeoCheckItem[];

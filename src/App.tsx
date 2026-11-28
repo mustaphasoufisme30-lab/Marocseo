@@ -38,6 +38,7 @@ import {
   type MissingCredentialType,
 } from './utils/googleApiServices';
 import { downloadAuditPdfReport } from './utils/pdfExport';
+import { runMoroccoSeoHtmlAudit } from './utils/seoHtmlAnalyzer';
 
 const DEFAULT_URL = PRESET_STORES[0].url;
 
@@ -45,6 +46,7 @@ export default function App() {
   const [inputUrl, setInputUrl] = useState<string>(DEFAULT_URL);
   const [urlError, setUrlError] = useState<string | null>(null);
   const [isAuditing, setIsAuditing] = useState<boolean>(false);
+  const [isRetryingHtml, setIsRetryingHtml] = useState<boolean>(false);
   const [report, setReport] = useState<AuditReport>(() =>
     generateAuditReport(DEFAULT_URL),
   );
@@ -122,7 +124,12 @@ export default function App() {
     setIsAuditing(true);
 
     const baseReport = generateAuditReport(validation.normalizedUrl);
-    const psiResult = await fetchPageSpeedInsights(validation.normalizedUrl);
+
+    // Run HTML SEO crawl (via CORS proxies) and PageSpeed Insights independently in parallel
+    const [seoHtmlResult, psiResult] = await Promise.all([
+      runMoroccoSeoHtmlAudit(validation.normalizedUrl),
+      fetchPageSpeedInsights(validation.normalizedUrl),
+    ]);
 
     if (!psiResult.ok) {
       setIsAuditing(false);
@@ -131,12 +138,59 @@ export default function App() {
       return;
     }
 
+    const now = new Date();
+    const formattedDate = now.toLocaleDateString('fr-FR', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    const formattedTime = now.toLocaleTimeString('fr-FR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    const detectedPlatform =
+      seoHtmlResult.seoCrawlStatus === 'live'
+        ? seoHtmlResult.detectedPlatform
+        : baseReport.platform;
+
     setReport({
       ...baseReport,
+      storeName: seoHtmlResult.detectedStoreName ?? baseReport.storeName,
+      platform: detectedPlatform,
+      marketSummary: `${detectedPlatform} · Marché Maroc (MAD / FR-AR)`,
+      auditedAtIso: now.toISOString(),
+      auditedAtLabel: `${formattedDate} à ${formattedTime}`,
+      seoCrawlStatus: seoHtmlResult.seoCrawlStatus,
+      seoProxyUsed: seoHtmlResult.seoProxyUsed,
+      seoBlockedReason: seoHtmlResult.seoBlockedReason,
+      seoScore: seoHtmlResult.seoScore,
+      seoPillars: seoHtmlResult.seoPillars,
+      seoChecks: seoHtmlResult.seoChecks,
       pageSpeed: psiResult.pageSpeed,
     });
     setAuditSourceNotice(psiResult.notice ?? null);
     setIsAuditing(false);
+  };
+
+  const handleRetryHtmlAudit = async () => {
+    setIsRetryingHtml(true);
+    const seoHtmlResult = await runMoroccoSeoHtmlAudit(report.url);
+    setReport((prev) => ({
+      ...prev,
+      storeName: seoHtmlResult.detectedStoreName ?? prev.storeName,
+      platform:
+        seoHtmlResult.seoCrawlStatus === 'live'
+          ? seoHtmlResult.detectedPlatform
+          : prev.platform,
+      seoCrawlStatus: seoHtmlResult.seoCrawlStatus,
+      seoProxyUsed: seoHtmlResult.seoProxyUsed,
+      seoBlockedReason: seoHtmlResult.seoBlockedReason,
+      seoScore: seoHtmlResult.seoScore,
+      seoPillars: seoHtmlResult.seoPillars,
+      seoChecks: seoHtmlResult.seoChecks,
+    }));
+    setIsRetryingHtml(false);
   };
 
   const handleFormSubmit = (e: FormEvent) => {
@@ -220,7 +274,8 @@ export default function App() {
     {
       id: 'seo',
       label: 'Score SEO E-commerce',
-      metricSummary: `${report.seoScore}/100`,
+      metricSummary:
+        report.seoCrawlStatus === 'blocked' ? 'Bloqué' : `${report.seoScore}/100`,
       Icon: ShieldCheck,
     },
     {
@@ -392,7 +447,13 @@ export default function App() {
                   aria-labelledby={`tab-${activeTab}`}
                   className="overflow-hidden rounded-xl border border-slate-200 bg-white"
                 >
-                  {activeTab === 'seo' && <SeoEcommerceTab report={report} />}
+                  {activeTab === 'seo' && (
+                    <SeoEcommerceTab
+                      report={report}
+                      isRetryingHtml={isRetryingHtml}
+                      onRetryHtmlAudit={() => void handleRetryHtmlAudit()}
+                    />
+                  )}
                   {activeTab === 'pagespeed' && <PageSpeedTab report={report} />}
                   {activeTab === 'gsc' && (
                     <SearchConsoleTab
