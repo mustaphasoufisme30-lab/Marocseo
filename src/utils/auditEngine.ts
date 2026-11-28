@@ -29,18 +29,6 @@ export const PRESET_STORES: PresetStore[] = [
     label: 'atlasartisanat.ma',
     sector: 'Artisanat & Décoration',
   },
-  {
-    url: 'https://www.electrocasablanca.ma',
-    domain: 'electrocasablanca.ma',
-    label: 'electrocasablanca.ma',
-    sector: 'High-Tech & Électroménager',
-  },
-  {
-    url: 'https://www.koutoubiabeauty.ma',
-    domain: 'koutoubiabeauty.ma',
-    label: 'koutoubiabeauty.ma',
-    sector: 'Cosmétiques Bio & Argan',
-  },
 ];
 
 export const SIMULATED_GSC_PROPERTIES: SimulatedGscProperty[] = [

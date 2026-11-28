@@ -6,6 +6,7 @@ import { SIMULATED_GSC_PROPERTIES } from '../utils/auditEngine';
 interface GscConnectModalProps {
   isOpen: boolean;
   currentDomain: string;
+  oauthClientId: string;
   connectedProperty: SimulatedGscProperty | null;
   onClose: () => void;
   onConnect: (property: SimulatedGscProperty) => void;
@@ -15,6 +16,7 @@ interface GscConnectModalProps {
 export function GscConnectModal({
   isOpen,
   currentDomain,
+  oauthClientId,
   connectedProperty,
   onClose,
   onConnect,
@@ -89,7 +91,7 @@ export function GscConnectModal({
               Connecter Google Search Console
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Mode simulation : choisissez une propriété vérifiée pour synchroniser les requêtes organiques Maroc.
+              Sélectionnez une propriété vérifiée pour synchroniser vos données organiques Maroc.
             </p>
           </div>
           <button
@@ -105,9 +107,17 @@ export function GscConnectModal({
         <div className="px-6 py-5">
           <div className="flex items-start gap-3 rounded-lg bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-600">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
-            <p>
-              Accès en lecture seule simulé (`webmasters.readonly`). Aucun identifiant réel Google n&apos;est requis dans ce prototype.
-            </p>
+            <div className="min-w-0">
+              <p>
+                ID Client OAuth 2.0 lu depuis localStorage :{' '}
+                <span className="break-all font-mono font-medium text-slate-900">
+                  {oauthClientId}
+                </span>
+              </p>
+              <p className="mt-0.5 text-slate-500">
+                Portée demandée : webmasters.readonly
+              </p>
+            </div>
           </div>
 
           <fieldset className="mt-5">

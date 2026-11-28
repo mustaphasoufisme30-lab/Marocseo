@@ -102,7 +102,7 @@ export function AuditSearchSection({
           )}
 
           <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-xs text-slate-500">
-            <span>Boutiques de test :</span>
+            <span>Boutique de test :</span>
             {PRESET_STORES.map((store, index) => {
               const isCurrent = store.domain === currentDomain;
               return (

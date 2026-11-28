@@ -6,6 +6,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { ApiSettingsModal } from './components/ApiSettingsModal';
 import { AuditSearchSection } from './components/AuditSearchSection';
 import { AuditSkeleton } from './components/AuditSkeleton';
 import { GscConnectModal } from './components/GscConnectModal';
@@ -23,6 +24,19 @@ import {
   PRESET_STORES,
   validateAndNormalizeUrl,
 } from './utils/auditEngine';
+import {
+  clearGoogleApiCredentials,
+  type GoogleApiCredentials,
+  hasGscOAuthClientId,
+  hasPageSpeedApiKey,
+  loadGoogleApiCredentials,
+  saveGoogleApiCredentials,
+} from './utils/googleApiConfig';
+import {
+  fetchPageSpeedInsights,
+  initiateGoogleSearchConsoleAuth,
+  type MissingCredentialType,
+} from './utils/googleApiServices';
 import { downloadAuditPdfReport } from './utils/pdfExport';
 
 const DEFAULT_URL = PRESET_STORES[0].url;
@@ -40,49 +54,127 @@ export default function App() {
   const [isGscModalOpen, setIsGscModalOpen] = useState<boolean>(false);
   const [pdfNotice, setPdfNotice] = useState<string | null>(null);
 
+  // Google API credentials stored in localStorage
+  const [apiCredentials, setApiCredentials] = useState<GoogleApiCredentials>(() =>
+    loadGoogleApiCredentials(),
+  );
+  const [isApiSettingsOpen, setIsApiSettingsOpen] = useState<boolean>(false);
+  const [apiAlertMessage, setApiAlertMessage] = useState<string | null>(null);
+  const [apiFocusField, setApiFocusField] =
+    useState<MissingCredentialType | null>(null);
+  const [apiStatusNotice, setApiStatusNotice] = useState<string | null>(null);
+  const [auditSourceNotice, setAuditSourceNotice] = useState<string | null>(null);
+
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const resultsRef = useRef<HTMLElement | null>(null);
-  const auditTimerRef = useRef<number | null>(null);
   const pdfTimerRef = useRef<number | null>(null);
+  const statusTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
-      if (auditTimerRef.current !== null) window.clearTimeout(auditTimerRef.current);
       if (pdfTimerRef.current !== null) window.clearTimeout(pdfTimerRef.current);
+      if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
     };
   }, []);
 
-  const runAuditForUrl = (rawUrl: string) => {
+  const showTemporaryStatus = (message: string) => {
+    setApiStatusNotice(message);
+    if (statusTimerRef.current !== null) {
+      window.clearTimeout(statusTimerRef.current);
+    }
+    statusTimerRef.current = window.setTimeout(() => {
+      setApiStatusNotice(null);
+    }, 5500);
+  };
+
+  const openApiSettings = (
+    alertMsg: string | null = null,
+    focus: MissingCredentialType | null = null,
+  ) => {
+    setApiCredentials(loadGoogleApiCredentials());
+    setApiAlertMessage(alertMsg);
+    setApiFocusField(focus);
+    setIsApiSettingsOpen(true);
+  };
+
+  const runAuditForUrl = async (rawUrl: string) => {
     const validation = validateAndNormalizeUrl(rawUrl);
     if (!validation.valid || !validation.normalizedUrl) {
       setUrlError(validation.error ?? 'URL invalide.');
       return;
     }
 
+    // Check PageSpeed Insights API key from localStorage before launching audit
+    const latestCredentials = loadGoogleApiCredentials();
+    setApiCredentials(latestCredentials);
+    if (!hasPageSpeedApiKey(latestCredentials)) {
+      const msg =
+        "Clé API PageSpeed Insights manquante. Veuillez saisir votre clé API Google (AIza...) dans la configuration pour lancer l'audit.";
+      setUrlError(msg);
+      openApiSettings(msg, 'pagespeed');
+      return;
+    }
+
     setUrlError(null);
     setPdfNotice(null);
+    setAuditSourceNotice(null);
     setInputUrl(validation.normalizedUrl);
     setIsAuditing(true);
 
-    if (auditTimerRef.current !== null) {
-      window.clearTimeout(auditTimerRef.current);
+    const baseReport = generateAuditReport(validation.normalizedUrl);
+    const psiResult = await fetchPageSpeedInsights(validation.normalizedUrl);
+
+    if (!psiResult.ok) {
+      setIsAuditing(false);
+      setUrlError(psiResult.error);
+      openApiSettings(psiResult.error, psiResult.missingCredential);
+      return;
     }
 
-    auditTimerRef.current = window.setTimeout(() => {
-      const nextReport = generateAuditReport(validation.normalizedUrl!);
-      setReport(nextReport);
-      setIsAuditing(false);
-    }, 380);
+    setReport({
+      ...baseReport,
+      pageSpeed: psiResult.pageSpeed,
+    });
+    setAuditSourceNotice(psiResult.notice ?? null);
+    setIsAuditing(false);
   };
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
-    runAuditForUrl(inputUrl);
+    void runAuditForUrl(inputUrl);
   };
 
   const handleSelectPreset = (presetUrl: string) => {
     setInputUrl(presetUrl);
-    runAuditForUrl(presetUrl);
+    void runAuditForUrl(presetUrl);
+  };
+
+  const handleRequestGscConnection = () => {
+    const authInit = initiateGoogleSearchConsoleAuth();
+    if (!authInit.ok) {
+      openApiSettings(authInit.error, authInit.missingCredential);
+      return;
+    }
+    setApiCredentials(loadGoogleApiCredentials());
+    setIsGscModalOpen(true);
+  };
+
+  const handleSaveApiCredentials = (next: GoogleApiCredentials) => {
+    const saved = saveGoogleApiCredentials(next);
+    setApiCredentials(saved);
+    setUrlError(null);
+    setApiAlertMessage(null);
+    setApiFocusField(null);
+    setIsApiSettingsOpen(false);
+    showTemporaryStatus('Identifiants Google enregistrés dans le navigateur.');
+  };
+
+  const handleClearApiCredentials = () => {
+    const cleared = clearGoogleApiCredentials();
+    setApiCredentials(cleared);
+    setConnectedProperty(null);
+    setAuditSourceNotice(null);
+    showTemporaryStatus('Clés API Google réinitialisées.');
   };
 
   const handleNavigateTab = (tab: AuditTabId) => {
@@ -116,6 +208,9 @@ export default function App() {
     }, 5000);
   };
 
+  const hasAnyConfiguredKey =
+    hasPageSpeedApiKey(apiCredentials) || hasGscOAuthClientId(apiCredentials);
+
   const tabs: Array<{
     id: AuditTabId;
     label: string;
@@ -147,10 +242,34 @@ export default function App() {
       <Header
         activeTab={activeTab}
         connectedProperty={connectedProperty}
+        hasConfiguredKeys={hasAnyConfiguredKey}
         onNavigateTab={handleNavigateTab}
         onFocusSearch={handleFocusSearch}
-        onOpenGscModal={() => setIsGscModalOpen(true)}
+        onOpenGscModal={handleRequestGscConnection}
+        onOpenApiSettings={() => openApiSettings(null, null)}
       />
+
+      {apiStatusNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="border-b border-emerald-200 bg-emerald-50"
+        >
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5 text-sm font-medium text-emerald-950 sm:px-6 lg:px-8">
+            <span className="inline-flex items-center gap-2">
+              <Check className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+              <span>{apiStatusNotice}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setApiStatusNotice(null)}
+              className="cursor-pointer text-xs font-semibold text-emerald-800 underline underline-offset-4 hover:text-emerald-950"
+            >
+              Fermer
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1">
         <AuditSearchSection
@@ -189,6 +308,9 @@ export default function App() {
                 <span aria-hidden="true">·</span>
                 <span className="tabular-nums">Audité le {report.auditedAtLabel}</span>
               </div>
+              {auditSourceNotice && (
+                <p className="mt-1.5 text-xs text-slate-500">{auditSourceNotice}</p>
+              )}
             </div>
 
             <div className="flex flex-col items-start gap-1.5 sm:items-end shrink-0">
@@ -276,7 +398,7 @@ export default function App() {
                     <SearchConsoleTab
                       report={report}
                       connectedProperty={connectedProperty}
-                      onOpenGscModal={() => setIsGscModalOpen(true)}
+                      onOpenGscModal={handleRequestGscConnection}
                     />
                   )}
                 </div>
@@ -289,17 +411,32 @@ export default function App() {
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
           <p>MarocSEO Audit · Outil d&apos;audit SEO pour le e-commerce au Maroc</p>
-          <p>Données de test simulées · Export PDF local</p>
+          <p>Configuration API locale · Export PDF</p>
         </div>
       </footer>
 
       <GscConnectModal
         isOpen={isGscModalOpen}
         currentDomain={report.domain}
+        oauthClientId={apiCredentials.gscOAuthClientId}
         connectedProperty={connectedProperty}
         onClose={() => setIsGscModalOpen(false)}
         onConnect={handleConnectGsc}
         onDisconnect={() => setConnectedProperty(null)}
+      />
+
+      <ApiSettingsModal
+        isOpen={isApiSettingsOpen}
+        credentials={apiCredentials}
+        alertMessage={apiAlertMessage}
+        focusField={apiFocusField}
+        onClose={() => {
+          setIsApiSettingsOpen(false);
+          setApiAlertMessage(null);
+          setApiFocusField(null);
+        }}
+        onSave={handleSaveApiCredentials}
+        onClear={handleClearApiCredentials}
       />
     </div>
   );

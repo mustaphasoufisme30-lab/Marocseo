@@ -1,24 +1,28 @@
-import { CheckCircle2, Link2 } from 'lucide-react';
+import { CheckCircle2, Link2, Settings } from 'lucide-react';
 import type { AuditTabId, SimulatedGscProperty } from '../types/audit';
 
 interface HeaderProps {
   activeTab: AuditTabId;
   connectedProperty: SimulatedGscProperty | null;
+  hasConfiguredKeys: boolean;
   onNavigateTab: (tab: AuditTabId) => void;
   onFocusSearch: () => void;
   onOpenGscModal: () => void;
+  onOpenApiSettings: () => void;
 }
 
 export function Header({
   activeTab,
   connectedProperty,
+  hasConfiguredKeys,
   onNavigateTab,
   onFocusSearch,
   onOpenGscModal,
+  onOpenApiSettings,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:gap-8 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-8 sm:px-6 lg:px-8">
         {/* Zone 1: Single-line brand wordmark */}
         <a
           href="#top"
@@ -75,12 +79,12 @@ export function Header({
           </button>
         </nav>
 
-        {/* Zone 3: Single primary header action */}
-        <div className="flex min-w-0 items-center justify-end">
+        {/* Zone 3: Google Search Console action + Settings gear icon */}
+        <div className="flex min-w-0 items-center justify-end gap-2">
           <button
             type="button"
             onClick={onOpenGscModal}
-            className={`inline-flex min-h-10 max-w-[200px] cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap sm:max-w-none sm:gap-2 sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+            className={`inline-flex min-h-10 max-w-[162px] cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap sm:max-w-none sm:gap-2 sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
               connectedProperty
                 ? 'border border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
                 : 'border border-slate-300 bg-white text-slate-900 hover:border-slate-400 hover:bg-slate-50'
@@ -99,6 +103,20 @@ export function Header({
                 <span className="truncate">Connecter Google Search Console</span>
               </>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenApiSettings}
+            aria-label="Configuration des API Google"
+            title="Configuration des API Google"
+            className={`inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+              hasConfiguredKeys
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                : 'border-slate-300 bg-white text-slate-600 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-950'
+            }`}
+          >
+            <Settings className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>
