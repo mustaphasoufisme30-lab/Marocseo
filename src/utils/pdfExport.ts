@@ -1,12 +1,17 @@
 import { jsPDF } from 'jspdf';
-import type { AuditReport, SimulatedGscProperty } from '../types/audit';
+import type {
+  AuditReport,
+  GscLiveAnalytics,
+  SimulatedGscProperty,
+} from '../types/audit';
 import { buildPdfReportModel } from './auditEngine';
 
 export function downloadAuditPdfReport(
   report: AuditReport,
   connectedProperty: SimulatedGscProperty | null,
+  liveGscAnalytics?: GscLiveAnalytics | null,
 ): string {
-  const model = buildPdfReportModel(report, connectedProperty);
+  const model = buildPdfReportModel(report, connectedProperty, liveGscAnalytics);
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
   const marginX = 16;

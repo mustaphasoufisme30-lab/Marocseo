@@ -1,0 +1,158 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildGscSearchAnalyticsUrl,
+  extractDomainFromSiteUrl,
+  fetchGscSearchAnalytics28d,
+  fetchGscVerifiedSites,
+  getLast28DaysRange,
+  GSC_OAUTH_SCOPE,
+  GSC_SITES_ENDPOINT,
+  requestGscAccessToken,
+  type GisOAuth2Namespace,
+} from './gscOAuthService';
+
+test('getLast28DaysRange returns exact 28-day ISO date range', () => {
+  const range = getLast28DaysRange(new Date('2026-11-28T10:00:00Z'));
+  assert.equal(range.endDate, '2026-11-28');
+  assert.equal(range.startDate, '2026-10-31');
+});
+
+test('requestGscAccessToken initializes GIS tokenClient with exact webmasters.readonly scope and returns access_token', async () => {
+  let capturedClientId = '';
+  let capturedScope = '';
+  let requestCalled = false;
+
+  const mockOAuth2: GisOAuth2Namespace = {
+    initTokenClient: (config) => {
+      capturedClientId = config.client_id;
+      capturedScope = config.scope;
+      return {
+        requestAccessToken: () => {
+          requestCalled = true;
+          config.callback({
+            access_token: 'ya29.test_access_token_123',
+            expires_in: 3599,
+            scope: GSC_OAUTH_SCOPE,
+          });
+        },
+      };
+    },
+  };
+
+  const result = await requestGscAccessToken(
+    '123456-test.apps.googleusercontent.com',
+    { oauth2: mockOAuth2 },
+  );
+
+  assert.equal(capturedClientId, '123456-test.apps.googleusercontent.com');
+  assert.equal(
+    capturedScope,
+    'https://www.googleapis.com/auth/webmasters.readonly',
+  );
+  assert.equal(requestCalled, true);
+  assert.equal(result.accessToken, 'ya29.test_access_token_123');
+});
+
+test('fetchGscVerifiedSites calls GET /webmasters/v3/sites with Bearer token and filters unverified sites', async () => {
+  let capturedUrl = '';
+  let capturedAuth = '';
+  let capturedMethod = '';
+
+  const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    capturedUrl = String(input);
+    capturedMethod = init?.method ?? 'GET';
+    const headers = init?.headers as Record<string, string>;
+    capturedAuth = headers.Authorization;
+
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        siteEntry: [
+          { siteUrl: 'sc-domain:atlasartisanat.ma', permissionLevel: 'siteOwner' },
+          { siteUrl: 'https://www.boutique-tanger.ma/', permissionLevel: 'siteFullUser' },
+          { siteUrl: 'https://unverified.ma/', permissionLevel: 'siteUnverifiedUser' },
+        ],
+      }),
+    } as Response;
+  }) as typeof fetch;
+
+  const sites = await fetchGscVerifiedSites('ya29.token_abc', mockFetch);
+
+  assert.equal(capturedUrl, GSC_SITES_ENDPOINT);
+  assert.equal(capturedMethod, 'GET');
+  assert.equal(capturedAuth, 'Bearer ya29.token_abc');
+  assert.equal(sites.length, 2);
+  assert.equal(sites[0].siteUrl, 'sc-domain:atlasartisanat.ma');
+  assert.equal(extractDomainFromSiteUrl(sites[0].siteUrl), 'atlasartisanat.ma');
+  assert.equal(sites[1].siteUrl, 'https://www.boutique-tanger.ma/');
+  assert.equal(extractDomainFromSiteUrl(sites[1].siteUrl), 'boutique-tanger.ma');
+});
+
+test('fetchGscSearchAnalytics28d posts exact 28d query payload and aggregates KPIs + top 10 keywords', async () => {
+  let capturedUrl = '';
+  let capturedAuth = '';
+  let capturedBody: Record<string, unknown> = {};
+
+  const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    capturedUrl = String(input);
+    const headers = init?.headers as Record<string, string>;
+    capturedAuth = headers.Authorization;
+    capturedBody = JSON.parse(String(init?.body ?? '{}'));
+
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [
+          {
+            keys: ['tapis berbère maroc'],
+            clicks: 300,
+            impressions: 3000,
+            ctr: 0.1,
+            position: 2.0,
+          },
+          {
+            keys: ['pouf cuir marrakech'],
+            clicks: 100,
+            impressions: 2000,
+            ctr: 0.05,
+            position: 4.5,
+          },
+        ],
+      }),
+    } as Response;
+  }) as typeof fetch;
+
+  const siteUrl = 'sc-domain:atlasartisanat.ma';
+  const analytics = await fetchGscSearchAnalytics28d('ya29.token_xyz', siteUrl, {
+    fetchImpl: mockFetch,
+    now: new Date('2026-11-28T12:00:00Z'),
+  });
+
+  assert.equal(
+    capturedUrl,
+    buildGscSearchAnalyticsUrl('sc-domain:atlasartisanat.ma'),
+  );
+  assert.equal(
+    capturedUrl,
+    'https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aatlasartisanat.ma/searchAnalytics/query',
+  );
+  assert.equal(capturedAuth, 'Bearer ya29.token_xyz');
+  assert.deepEqual(capturedBody, {
+    startDate: '2026-10-31',
+    endDate: '2026-11-28',
+    dimensions: ['query'],
+    rowLimit: 10,
+  });
+
+  assert.equal(analytics.totalClicks, 400);
+  assert.equal(analytics.totalImpressions, 5000);
+  assert.equal(analytics.averageCtr, 8.0);
+  // Weighted average position: (2.0 * 3000 + 4.5 * 2000) / 5000 = 15000 / 5000 = 3.0
+  assert.equal(analytics.averagePosition, 3.0);
+  assert.equal(analytics.topQueries.length, 2);
+  assert.equal(analytics.topQueries[0].query, 'tapis berbère maroc');
+  assert.equal(analytics.topQueries[0].ctr, 10);
+});

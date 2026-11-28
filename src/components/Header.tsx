@@ -1,28 +1,32 @@
-import { CheckCircle2, Link2, Settings } from 'lucide-react';
-import type { AuditTabId, SimulatedGscProperty } from '../types/audit';
+import { CheckCircle2, Link2, Loader2, LogOut, Settings } from 'lucide-react';
+import type { AuditTabId } from '../types/audit';
 
 interface HeaderProps {
   activeTab: AuditTabId;
-  connectedProperty: SimulatedGscProperty | null;
+  isGscConnected: boolean;
+  isConnectingGsc: boolean;
   hasConfiguredKeys: boolean;
   onNavigateTab: (tab: AuditTabId) => void;
   onFocusSearch: () => void;
-  onOpenGscModal: () => void;
+  onConnectGsc: () => void;
+  onDisconnectGsc: () => void;
   onOpenApiSettings: () => void;
 }
 
 export function Header({
   activeTab,
-  connectedProperty,
+  isGscConnected,
+  isConnectingGsc,
   hasConfiguredKeys,
   onNavigateTab,
   onFocusSearch,
-  onOpenGscModal,
+  onConnectGsc,
+  onDisconnectGsc,
   onOpenApiSettings,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-8 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-6 sm:px-6 lg:px-8">
         {/* Zone 1: Single-line brand wordmark */}
         <a
           href="#top"
@@ -36,7 +40,10 @@ export function Header({
         </a>
 
         {/* Zone 2: Clean single-line navigation links */}
-        <nav aria-label="Navigation principale" className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+        <nav
+          aria-label="Navigation principale"
+          className="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-600"
+        >
           <button
             type="button"
             onClick={onFocusSearch}
@@ -79,31 +86,56 @@ export function Header({
           </button>
         </nav>
 
-        {/* Zone 3: Google Search Console action + Settings gear icon */}
-        <div className="flex min-w-0 items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onOpenGscModal}
-            className={`inline-flex min-h-10 max-w-[162px] cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap sm:max-w-none sm:gap-2 sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
-              connectedProperty
-                ? 'border border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
-                : 'border border-slate-300 bg-white text-slate-900 hover:border-slate-400 hover:bg-slate-50'
-            }`}
-          >
-            {connectedProperty ? (
-              <>
-                <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" aria-hidden="true" />
-                <span className="truncate">
-                  GSC connecté · {connectedProperty.displayDomain}
-                </span>
-              </>
-            ) : (
-              <>
-                <Link2 className="h-4 w-4 text-slate-600 shrink-0" aria-hidden="true" />
-                <span className="truncate">Connecter Google Search Console</span>
-              </>
-            )}
-          </button>
+        {/* Zone 3: Google Search Console OAuth action / connected badge + Settings gear icon */}
+        <div className="flex min-w-0 items-center justify-end gap-1.5 sm:gap-2">
+          {isGscConnected ? (
+            <>
+              <span
+                role="status"
+                title="Search Console connectée"
+                className="inline-flex min-h-10 min-w-0 max-w-[132px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-2 text-xs font-semibold text-emerald-900 whitespace-nowrap sm:max-w-none sm:px-3 sm:text-sm"
+              >
+                <CheckCircle2
+                  className="h-4 w-4 text-emerald-700 shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="truncate">Search Console connectée</span>
+              </span>
+
+              <button
+                type="button"
+                onClick={onDisconnectGsc}
+                aria-label="Déconnecter Google Search Console"
+                title="Déconnecter"
+                className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 hover:text-slate-950 whitespace-nowrap sm:w-auto sm:px-3 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              >
+                <LogOut className="h-4 w-4 shrink-0 text-slate-500 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Déconnecter</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onConnectGsc}
+              disabled={isConnectingGsc}
+              className="inline-flex min-h-10 max-w-[162px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-70 whitespace-nowrap sm:max-w-none sm:gap-2 sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+            >
+              {isConnectingGsc ? (
+                <>
+                  <Loader2
+                    className="h-4 w-4 animate-spin text-emerald-700 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">Connexion Google…</span>
+                </>
+              ) : (
+                <>
+                  <Link2 className="h-4 w-4 text-slate-600 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Connecter Google Search Console</span>
+                </>
+              )}
+            </button>
+          )}
 
           <button
             type="button"

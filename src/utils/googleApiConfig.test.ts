@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PRESET_STORES } from './auditEngine';
+import { generateAuditReport, PRESET_STORES } from './auditEngine';
 import {
   clearGoogleApiCredentials,
   hasGscOAuthClientId,
@@ -11,11 +11,12 @@ import {
   type StorageLike,
 } from './googleApiConfig';
 import {
+  buildPageSpeedApiUrl,
   fetchPageSpeedInsights,
+  fetchPageSpeedStrategy,
   initiateGoogleSearchConsoleAuth,
   parsePageSpeedResponse,
 } from './googleApiServices';
-import { generateAuditReport } from './auditEngine';
 
 function createMemoryStorage(): StorageLike {
   const map = new Map<string, string>();
@@ -66,7 +67,7 @@ test('localStorage helpers save, load, trim, and clear Google API credentials', 
   assert.equal(afterClear.gscOAuthClientId, '');
 });
 
-test('fetchPageSpeedInsights blocks when API key is missing and reads from localStorage when present', async () => {
+test('fetchPageSpeedInsights defaults to strategy=mobile, reads localStorage key, and parses CrUX + Lighthouse CWV', async () => {
   const storage = createMemoryStorage();
 
   const missing = await fetchPageSpeedInsights('https://www.atlasartisanat.ma', {
@@ -87,18 +88,25 @@ test('fetchPageSpeedInsights blocks when API key is missing and reads from local
     requestedUrls.push(String(input));
     return {
       ok: true,
+      status: 200,
       json: async () => ({
+        loadingExperience: {
+          metrics: {
+            LARGEST_CONTENTFUL_PAINT_MS: { percentile: 2200, category: 'FAST' },
+            INTERACTION_TO_NEXT_PAINT: { percentile: 260, category: 'AVERAGE' },
+            CUMULATIVE_LAYOUT_SHIFT_SCORE: { percentile: 31, category: 'SLOW' },
+          },
+        },
         lighthouseResult: {
           categories: {
-            performance: { score: 0.91 },
+            performance: { score: 0.78 },
             accessibility: { score: 0.95 },
             'best-practices': { score: 0.97 },
             seo: { score: 0.93 },
           },
           audits: {
-            'largest-contentful-paint': { numericValue: 1900 },
-            'interaction-to-next-paint': { numericValue: 120 },
-            'cumulative-layout-shift': { numericValue: 0.04 },
+            'largest-contentful-paint': { numericValue: 2400 },
+            'cumulative-layout-shift': { numericValue: 0.08 },
             'first-contentful-paint': { numericValue: 1100 },
             'server-response-time': { numericValue: 420 },
           },
@@ -115,17 +123,79 @@ test('fetchPageSpeedInsights blocks when API key is missing and reads from local
   assert.equal(liveRes.ok, true);
   if (liveRes.ok) {
     assert.equal(liveRes.source, 'live');
-    assert.equal(liveRes.pageSpeed.mobile.performanceScore, 91);
-    assert.equal(liveRes.pageSpeed.mobile.vitals[0].valueDisplay, '1.9 s');
+    assert.equal(liveRes.pageSpeed.mobile.performanceScore, 78);
+    assert.equal(liveRes.pageSpeed.mobile.vitalsOrigin, 'crux');
+    // LCP = 2.2 s (Bon/conforme), INP = 260 ms (À améliorer/ameliorer), CLS = 0.31 (Lent/critique)
+    assert.equal(liveRes.pageSpeed.mobile.vitals[0].valueDisplay, '2,2 s');
+    assert.equal(liveRes.pageSpeed.mobile.vitals[0].status, 'conforme');
+    assert.equal(liveRes.pageSpeed.mobile.vitals[1].valueDisplay, '260 ms');
+    assert.equal(liveRes.pageSpeed.mobile.vitals[1].status, 'ameliorer');
+    assert.equal(liveRes.pageSpeed.mobile.vitals[2].valueDisplay, '0,31');
+    assert.equal(liveRes.pageSpeed.mobile.vitals[2].status, 'critique');
   }
-  assert.equal(requestedUrls.length, 2);
-  assert.ok(requestedUrls.every((u) => u.includes('key=AIzaSyLiveKey')));
+
+  // Must call ONLY strategy=mobile by default
+  assert.equal(requestedUrls.length, 1);
+  assert.ok(requestedUrls[0].includes('strategy=mobile'));
+  assert.ok(requestedUrls[0].includes('key=AIzaSyLiveKey'));
 });
 
-test('parsePageSpeedResponse falls back cleanly when payload is incomplete', () => {
+test('fetchPageSpeedStrategy supports on-demand desktop strategy and surfaces API errors clearly', async () => {
+  const storage = createMemoryStorage();
+  saveGoogleApiCredentials(
+    { pageSpeedApiKey: 'AIzaSyBadKey', gscOAuthClientId: '' },
+    storage,
+  );
+
+  const url = buildPageSpeedApiUrl('https://boutique.ma', 'AIzaSyBadKey', 'desktop');
+  assert.ok(url.includes('strategy=desktop'));
+
+  const errorRes = await fetchPageSpeedStrategy('https://boutique.ma', 'desktop', {
+    storage,
+    fetchImpl: (async () =>
+      ({
+        ok: false,
+        status: 400,
+        json: async () => ({ error: { code: 400, message: 'API key not valid.' } }),
+      }) as Response) as typeof fetch,
+  });
+
+  assert.equal(errorRes.ok, true);
+  if (errorRes.ok) {
+    assert.equal(errorRes.source, 'error');
+    assert.equal(errorRes.profile.apiError, 'API key not valid.');
+  }
+});
+
+test('parsePageSpeedResponse falls back to originLoadingExperience when page-level CrUX is absent', () => {
   const base = generateAuditReport('https://www.atlasartisanat.ma').pageSpeed.mobile;
-  const parsed = parsePageSpeedResponse({}, base);
-  assert.equal(parsed.performanceScore, base.performanceScore);
+  const parsedEmpty = parsePageSpeedResponse({}, base);
+  assert.equal(parsedEmpty.performanceScore, base.performanceScore);
+
+  const parsedOrigin = parsePageSpeedResponse(
+    {
+      loadingExperience: {},
+      originLoadingExperience: {
+        metrics: {
+          LARGEST_CONTENTFUL_PAINT_MS: { percentile: 3100, category: 'AVERAGE' },
+          INTERACTION_TO_NEXT_PAINT: { percentile: 175, category: 'FAST' },
+          CUMULATIVE_LAYOUT_SHIFT_SCORE: { percentile: 9, category: 'FAST' },
+        },
+      },
+      lighthouseResult: {
+        categories: { performance: { score: 0.69 } },
+      },
+    },
+    base,
+  );
+  assert.equal(parsedOrigin.vitalsOrigin, 'crux');
+  assert.equal(parsedOrigin.performanceScore, 69);
+  assert.equal(parsedOrigin.vitals[0].valueDisplay, '3,1 s');
+  assert.equal(parsedOrigin.vitals[0].status, 'ameliorer');
+  assert.equal(parsedOrigin.vitals[1].valueDisplay, '175 ms');
+  assert.equal(parsedOrigin.vitals[1].status, 'conforme');
+  assert.equal(parsedOrigin.vitals[2].valueDisplay, '0,09');
+  assert.equal(parsedOrigin.vitals[2].status, 'conforme');
 });
 
 test('initiateGoogleSearchConsoleAuth requires OAuth Client ID from localStorage', () => {

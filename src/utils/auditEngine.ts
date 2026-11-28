@@ -2,6 +2,7 @@ import type {
   AuditReport,
   CheckSeverity,
   GscDailyPoint,
+  GscLiveAnalytics,
   GscPageRow,
   GscPeriod,
   GscQueryRow,
@@ -1105,25 +1106,42 @@ export function getSearchConsoleSnapshot(
 export function buildPdfReportModel(
   report: AuditReport,
   connectedProperty: SimulatedGscProperty | null,
+  liveGscAnalytics?: GscLiveAnalytics | null,
 ): PdfReportModel {
   const gsc28 = getSearchConsoleSnapshot(report.searchConsole, '28d');
   const safeSlug = report.domain.replace(/[^a-z0-9.-]/gi, '-').toLowerCase();
+
+  const totalClicks = liveGscAnalytics ? liveGscAnalytics.totalClicks : gsc28.totalClicks;
+  const totalImpressions = liveGscAnalytics
+    ? liveGscAnalytics.totalImpressions
+    : gsc28.totalImpressions;
+  const avgPosition = liveGscAnalytics
+    ? liveGscAnalytics.averagePosition
+    : gsc28.averagePosition;
+
+  const queriesSource = liveGscAnalytics
+    ? liveGscAnalytics.topQueries.slice(0, 10)
+    : gsc28.queries.slice(0, 5);
+
+  const gscStatusLine = liveGscAnalytics
+    ? `Google Search Console connecté : ${liveGscAnalytics.siteUrl} (${liveGscAnalytics.startDate} au ${liveGscAnalytics.endDate})`
+    : connectedProperty
+      ? `Google Search Console connecté : ${connectedProperty.propertyUri} (${connectedProperty.accountEmail})`
+      : 'Google Search Console : mode démonstration (non connecté)';
 
   return {
     fileName: `rapport-marocseo-${safeSlug}.pdf`,
     title: `Rapport d'audit SEO — ${report.domain}`,
     subtitle: `${report.storeName} · ${report.marketSummary}`,
     generatedDate: report.auditedAtLabel,
-    gscStatusLine: connectedProperty
-      ? `Google Search Console connecté : ${connectedProperty.propertyUri} (${connectedProperty.accountEmail})`
-      : 'Google Search Console : mode démonstration (non connecté)',
+    gscStatusLine,
     overallMetrics: [
       { label: 'Score SEO E-commerce', value: `${report.seoScore} / 100` },
       { label: 'PageSpeed Mobile (4G Maroc)', value: `${report.pageSpeed.mobile.performanceScore} / 100` },
       { label: 'PageSpeed Desktop', value: `${report.pageSpeed.desktop.performanceScore} / 100` },
-      { label: 'Clics organiques (28 j)', value: gsc28.totalClicks.toLocaleString('fr-FR') },
-      { label: 'Impressions (28 j)', value: gsc28.totalImpressions.toLocaleString('fr-FR') },
-      { label: 'Position moyenne', value: gsc28.averagePosition.toFixed(1) },
+      { label: 'Clics organiques (28 j)', value: totalClicks.toLocaleString('fr-FR') },
+      { label: 'Impressions (28 j)', value: totalImpressions.toLocaleString('fr-FR') },
+      { label: 'Position moyenne', value: avgPosition.toFixed(1) },
     ],
     seoHighlights: report.seoChecks.map((check) => ({
       title: check.title,
@@ -1140,7 +1158,7 @@ export function buildPdfReportModel(
       mobile: mVital.valueDisplay,
       desktop: report.pageSpeed.desktop.vitals[idx]?.valueDisplay ?? '-',
     })),
-    topQueries: gsc28.queries.slice(0, 5).map((q) => ({
+    topQueries: queriesSource.map((q) => ({
       query: q.query,
       clicks: q.clicks.toLocaleString('fr-FR'),
       impressions: q.impressions.toLocaleString('fr-FR'),

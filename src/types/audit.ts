@@ -47,6 +47,8 @@ export interface SpeedOpportunity {
   detail: string;
 }
 
+export type PageSpeedDataSource = 'demo' | 'live' | 'error';
+
 export interface PageSpeedProfile {
   performanceScore: number;
   accessibilityScore: number;
@@ -54,6 +56,10 @@ export interface PageSpeedProfile {
   seoTechnicalScore: number;
   vitals: WebVitalMetric[];
   opportunities: SpeedOpportunity[];
+  source?: PageSpeedDataSource;
+  vitalsOrigin?: 'crux' | 'lighthouse' | 'demo';
+  fetchedAtLabel?: string;
+  apiError?: string | null;
 }
 
 export interface GscDailyPoint {
@@ -136,6 +142,31 @@ export interface SimulatedGscProperty {
   accountEmail: string;
   permissionLevel: 'Propriétaire vérifié' | 'Accès complet';
   countryFocus: string;
+}
+
+export interface GscVerifiedSite {
+  siteUrl: string;
+  permissionLevel: string;
+  displayLabel: string;
+}
+
+export interface GscLiveQueryRow {
+  query: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+}
+
+export interface GscLiveAnalytics {
+  siteUrl: string;
+  startDate: string;
+  endDate: string;
+  totalClicks: number;
+  totalImpressions: number;
+  averageCtr: number;
+  averagePosition: number;
+  topQueries: GscLiveQueryRow[];
 }
 
 export interface UrlValidationResult {

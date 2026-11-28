@@ -9,7 +9,6 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { ApiSettingsModal } from './components/ApiSettingsModal';
 import { AuditSearchSection } from './components/AuditSearchSection';
 import { AuditSkeleton } from './components/AuditSkeleton';
-import { GscConnectModal } from './components/GscConnectModal';
 import { Header } from './components/Header';
 import { PageSpeedTab } from './components/PageSpeedTab';
 import { SearchConsoleTab } from './components/SearchConsoleTab';
@@ -17,7 +16,9 @@ import { SeoEcommerceTab } from './components/SeoEcommerceTab';
 import type {
   AuditReport,
   AuditTabId,
-  SimulatedGscProperty,
+  DeviceStrategy,
+  GscLiveAnalytics,
+  GscVerifiedSite,
 } from './types/audit';
 import {
   generateAuditReport,
@@ -34,9 +35,18 @@ import {
 } from './utils/googleApiConfig';
 import {
   fetchPageSpeedInsights,
+  fetchPageSpeedStrategy,
   initiateGoogleSearchConsoleAuth,
   type MissingCredentialType,
 } from './utils/googleApiServices';
+import {
+  extractDomainFromSiteUrl,
+  fetchGscSearchAnalytics28d,
+  fetchGscVerifiedSites,
+  loadGoogleIdentityScript,
+  requestGscAccessToken,
+  revokeGscAccessToken,
+} from './utils/gscOAuthService';
 import { downloadAuditPdfReport } from './utils/pdfExport';
 import { runMoroccoSeoHtmlAudit } from './utils/seoHtmlAnalyzer';
 
@@ -47,14 +57,25 @@ export default function App() {
   const [urlError, setUrlError] = useState<string | null>(null);
   const [isAuditing, setIsAuditing] = useState<boolean>(false);
   const [isRetryingHtml, setIsRetryingHtml] = useState<boolean>(false);
+  const [loadingPageSpeedStrategy, setLoadingPageSpeedStrategy] =
+    useState<DeviceStrategy | null>(null);
   const [report, setReport] = useState<AuditReport>(() =>
     generateAuditReport(DEFAULT_URL),
   );
   const [activeTab, setActiveTab] = useState<AuditTabId>('seo');
-  const [connectedProperty, setConnectedProperty] =
-    useState<SimulatedGscProperty | null>(null);
-  const [isGscModalOpen, setIsGscModalOpen] = useState<boolean>(false);
   const [pdfNotice, setPdfNotice] = useState<string | null>(null);
+
+  // Real client-side Google OAuth 2.0 (GIS) & Search Console state (access_token kept strictly in React memory)
+  const [gscAccessToken, setGscAccessToken] = useState<string | null>(null);
+  const [isConnectingGsc, setIsConnectingGsc] = useState<boolean>(false);
+  const [gscSites, setGscSites] = useState<GscVerifiedSite[]>([]);
+  const [isLoadingGscSites, setIsLoadingGscSites] = useState<boolean>(false);
+  const [selectedGscSiteUrl, setSelectedGscSiteUrl] = useState<string>('');
+  const [gscLiveAnalytics, setGscLiveAnalytics] =
+    useState<GscLiveAnalytics | null>(null);
+  const [isLoadingGscAnalytics, setIsLoadingGscAnalytics] =
+    useState<boolean>(false);
+  const [gscError, setGscError] = useState<string | null>(null);
 
   // Google API credentials stored in localStorage
   const [apiCredentials, setApiCredentials] = useState<GoogleApiCredentials>(() =>
@@ -71,6 +92,14 @@ export default function App() {
   const resultsRef = useRef<HTMLElement | null>(null);
   const pdfTimerRef = useRef<number | null>(null);
   const statusTimerRef = useRef<number | null>(null);
+  const analyticsRequestSeqRef = useRef<number>(0);
+
+  // Dynamically load https://accounts.google.com/gsi/client on app startup
+  useEffect(() => {
+    loadGoogleIdentityScript().catch(() => {
+      // Handled gracefully with user feedback if user attempts OAuth sign-in
+    });
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -99,6 +128,117 @@ export default function App() {
     setIsApiSettingsOpen(true);
   };
 
+  const loadAnalyticsForSite = async (accessToken: string, siteUrl: string) => {
+    if (!siteUrl) return;
+    const reqId = ++analyticsRequestSeqRef.current;
+    setSelectedGscSiteUrl(siteUrl);
+    setIsLoadingGscAnalytics(true);
+    setGscError(null);
+
+    try {
+      const analytics = await fetchGscSearchAnalytics28d(accessToken, siteUrl);
+      if (reqId !== analyticsRequestSeqRef.current) return;
+      setGscLiveAnalytics(analytics);
+    } catch (err) {
+      if (reqId !== analyticsRequestSeqRef.current) return;
+      setGscLiveAnalytics(null);
+      setGscError(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de charger les données Search Console pour cette propriété.',
+      );
+    } finally {
+      if (reqId === analyticsRequestSeqRef.current) {
+        setIsLoadingGscAnalytics(false);
+      }
+    }
+  };
+
+  const loadVerifiedSitesWithToken = async (
+    accessToken: string,
+    preferredDomain: string,
+  ) => {
+    setIsLoadingGscSites(true);
+    setGscError(null);
+
+    try {
+      const sites = await fetchGscVerifiedSites(accessToken);
+      setGscSites(sites);
+      setIsLoadingGscSites(false);
+
+      if (sites.length > 0) {
+        const matchedSite =
+          sites.find(
+            (site) => extractDomainFromSiteUrl(site.siteUrl) === preferredDomain,
+          ) ?? sites[0];
+        await loadAnalyticsForSite(accessToken, matchedSite.siteUrl);
+      } else {
+        setSelectedGscSiteUrl('');
+        setGscLiveAnalytics(null);
+      }
+    } catch (err) {
+      setIsLoadingGscSites(false);
+      setGscSites([]);
+      setSelectedGscSiteUrl('');
+      setGscLiveAnalytics(null);
+      setGscError(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de récupérer la liste de vos sites vérifiés Search Console.',
+      );
+    }
+  };
+
+  const handleConnectGsc = async () => {
+    const authInit = initiateGoogleSearchConsoleAuth();
+    if (!authInit.ok) {
+      openApiSettings(authInit.error, authInit.missingCredential);
+      return;
+    }
+
+    setApiCredentials(loadGoogleApiCredentials());
+    setIsConnectingGsc(true);
+    setGscError(null);
+
+    try {
+      await loadGoogleIdentityScript();
+      const { accessToken } = await requestGscAccessToken(authInit.clientId);
+      setGscAccessToken(accessToken);
+      setIsConnectingGsc(false);
+      setActiveTab('gsc');
+      showTemporaryStatus('Google Search Console connectée.');
+      await loadVerifiedSitesWithToken(accessToken, report.domain);
+    } catch (err) {
+      setIsConnectingGsc(false);
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Échec de la connexion Google Search Console.';
+      setGscError(message);
+      setActiveTab('gsc');
+    }
+  };
+
+  const handleDisconnectGsc = () => {
+    analyticsRequestSeqRef.current += 1;
+    if (gscAccessToken) {
+      revokeGscAccessToken(gscAccessToken);
+    }
+    setGscAccessToken(null);
+    setGscSites([]);
+    setSelectedGscSiteUrl('');
+    setGscLiveAnalytics(null);
+    setIsLoadingGscSites(false);
+    setIsLoadingGscAnalytics(false);
+    setGscError(null);
+    showTemporaryStatus('Google Search Console déconnectée.');
+  };
+
+  const handleSelectGscSite = (siteUrl: string) => {
+    if (!gscAccessToken || !siteUrl) return;
+    void loadAnalyticsForSite(gscAccessToken, siteUrl);
+  };
+
   const runAuditForUrl = async (rawUrl: string) => {
     const validation = validateAndNormalizeUrl(rawUrl);
     if (!validation.valid || !validation.normalizedUrl) {
@@ -125,7 +265,7 @@ export default function App() {
 
     const baseReport = generateAuditReport(validation.normalizedUrl);
 
-    // Run HTML SEO crawl (via CORS proxies) and PageSpeed Insights independently in parallel
+    // Run HTML SEO crawl (via CORS proxies) and PageSpeed Insights (strategy=mobile default) in parallel
     const [seoHtmlResult, psiResult] = await Promise.all([
       runMoroccoSeoHtmlAudit(validation.normalizedUrl),
       fetchPageSpeedInsights(validation.normalizedUrl),
@@ -193,6 +333,35 @@ export default function App() {
     setIsRetryingHtml(false);
   };
 
+  const handleRequestPageSpeedStrategy = async (strategy: DeviceStrategy) => {
+    const latestCredentials = loadGoogleApiCredentials();
+    setApiCredentials(latestCredentials);
+    if (!hasPageSpeedApiKey(latestCredentials)) {
+      const msg =
+        "Clé API PageSpeed Insights manquante. Veuillez saisir votre clé API Google (AIza...) dans la configuration.";
+      openApiSettings(msg, 'pagespeed');
+      return;
+    }
+
+    setLoadingPageSpeedStrategy(strategy);
+    const res = await fetchPageSpeedStrategy(report.url, strategy);
+    setLoadingPageSpeedStrategy(null);
+
+    if (!res.ok) {
+      openApiSettings(res.error, res.missingCredential);
+      return;
+    }
+
+    setReport((prev) => ({
+      ...prev,
+      pageSpeed: {
+        ...prev.pageSpeed,
+        [strategy]: res.profile,
+      },
+    }));
+    setAuditSourceNotice(res.notice);
+  };
+
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
     void runAuditForUrl(inputUrl);
@@ -201,16 +370,6 @@ export default function App() {
   const handleSelectPreset = (presetUrl: string) => {
     setInputUrl(presetUrl);
     void runAuditForUrl(presetUrl);
-  };
-
-  const handleRequestGscConnection = () => {
-    const authInit = initiateGoogleSearchConsoleAuth();
-    if (!authInit.ok) {
-      openApiSettings(authInit.error, authInit.missingCredential);
-      return;
-    }
-    setApiCredentials(loadGoogleApiCredentials());
-    setIsGscModalOpen(true);
   };
 
   const handleSaveApiCredentials = (next: GoogleApiCredentials) => {
@@ -226,7 +385,14 @@ export default function App() {
   const handleClearApiCredentials = () => {
     const cleared = clearGoogleApiCredentials();
     setApiCredentials(cleared);
-    setConnectedProperty(null);
+    if (gscAccessToken) {
+      revokeGscAccessToken(gscAccessToken);
+    }
+    setGscAccessToken(null);
+    setGscSites([]);
+    setSelectedGscSiteUrl('');
+    setGscLiveAnalytics(null);
+    setGscError(null);
     setAuditSourceNotice(null);
     showTemporaryStatus('Clés API Google réinitialisées.');
   };
@@ -241,18 +407,8 @@ export default function App() {
     searchInputRef.current?.focus();
   };
 
-  const handleConnectGsc = (property: SimulatedGscProperty) => {
-    setConnectedProperty(property);
-    if (property.displayDomain !== report.domain) {
-      const targetUrl = `https://www.${property.displayDomain}`;
-      setInputUrl(targetUrl);
-      setUrlError(null);
-      setReport(generateAuditReport(targetUrl));
-    }
-  };
-
   const handleDownloadPdf = () => {
-    const fileName = downloadAuditPdfReport(report, connectedProperty);
+    const fileName = downloadAuditPdfReport(report, null, gscLiveAnalytics);
     setPdfNotice(`Rapport téléchargé : ${fileName}`);
     if (pdfTimerRef.current !== null) {
       window.clearTimeout(pdfTimerRef.current);
@@ -262,6 +418,7 @@ export default function App() {
     }, 5000);
   };
 
+  const isGscConnected = gscAccessToken !== null;
   const hasAnyConfiguredKey =
     hasPageSpeedApiKey(apiCredentials) || hasGscOAuthClientId(apiCredentials);
 
@@ -287,7 +444,7 @@ export default function App() {
     {
       id: 'gsc',
       label: 'Données Search Console',
-      metricSummary: connectedProperty ? 'Connecté' : 'Aperçu',
+      metricSummary: isGscConnected ? 'Connectée' : 'Aperçu',
       Icon: LineChart,
     },
   ];
@@ -296,11 +453,13 @@ export default function App() {
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <Header
         activeTab={activeTab}
-        connectedProperty={connectedProperty}
+        isGscConnected={isGscConnected}
+        isConnectingGsc={isConnectingGsc}
         hasConfiguredKeys={hasAnyConfiguredKey}
         onNavigateTab={handleNavigateTab}
         onFocusSearch={handleFocusSearch}
-        onOpenGscModal={handleRequestGscConnection}
+        onConnectGsc={() => void handleConnectGsc()}
+        onDisconnectGsc={handleDisconnectGsc}
         onOpenApiSettings={() => openApiSettings(null, null)}
       />
 
@@ -454,12 +613,40 @@ export default function App() {
                       onRetryHtmlAudit={() => void handleRetryHtmlAudit()}
                     />
                   )}
-                  {activeTab === 'pagespeed' && <PageSpeedTab report={report} />}
+                  {activeTab === 'pagespeed' && (
+                    <PageSpeedTab
+                      report={report}
+                      loadingStrategy={loadingPageSpeedStrategy}
+                      onRequestStrategyAudit={(strategy) =>
+                        void handleRequestPageSpeedStrategy(strategy)
+                      }
+                      onOpenApiSettings={() => openApiSettings(null, 'pagespeed')}
+                    />
+                  )}
                   {activeTab === 'gsc' && (
                     <SearchConsoleTab
                       report={report}
-                      connectedProperty={connectedProperty}
-                      onOpenGscModal={handleRequestGscConnection}
+                      isGscConnected={isGscConnected}
+                      isConnectingGsc={isConnectingGsc}
+                      gscSites={gscSites}
+                      isLoadingSites={isLoadingGscSites}
+                      selectedSiteUrl={selectedGscSiteUrl}
+                      liveAnalytics={gscLiveAnalytics}
+                      isLoadingAnalytics={isLoadingGscAnalytics}
+                      gscError={gscError}
+                      onConnectGsc={() => void handleConnectGsc()}
+                      onDisconnectGsc={handleDisconnectGsc}
+                      onSelectSite={handleSelectGscSite}
+                      onRetrySites={() => {
+                        if (gscAccessToken) {
+                          void loadVerifiedSitesWithToken(gscAccessToken, report.domain);
+                        }
+                      }}
+                      onRetryAnalytics={() => {
+                        if (gscAccessToken && selectedGscSiteUrl) {
+                          void loadAnalyticsForSite(gscAccessToken, selectedGscSiteUrl);
+                        }
+                      }}
                     />
                   )}
                 </div>
@@ -475,16 +662,6 @@ export default function App() {
           <p>Configuration API locale · Export PDF</p>
         </div>
       </footer>
-
-      <GscConnectModal
-        isOpen={isGscModalOpen}
-        currentDomain={report.domain}
-        oauthClientId={apiCredentials.gscOAuthClientId}
-        connectedProperty={connectedProperty}
-        onClose={() => setIsGscModalOpen(false)}
-        onConnect={handleConnectGsc}
-        onDisconnect={() => setConnectedProperty(null)}
-      />
 
       <ApiSettingsModal
         isOpen={isApiSettingsOpen}

@@ -1,0 +1,458 @@
+import type {
+  GscLiveAnalytics,
+  GscLiveQueryRow,
+  GscVerifiedSite,
+} from '../types/audit';
+
+export const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
+export const GSC_OAUTH_SCOPE =
+  'https://www.googleapis.com/auth/webmasters.readonly';
+export const GSC_SITES_ENDPOINT =
+  'https://www.googleapis.com/webmasters/v3/sites';
+
+export interface GisTokenResponse {
+  access_token?: string;
+  expires_in?: number;
+  scope?: string;
+  token_type?: string;
+  error?: string;
+  error_description?: string;
+}
+
+export interface GisTokenClientError {
+  type?: string;
+  message?: string;
+}
+
+export interface GisTokenClient {
+  requestAccessToken: (overrideConfig?: { prompt?: string }) => void;
+}
+
+export interface GisOAuth2Namespace {
+  initTokenClient: (config: {
+    client_id: string;
+    scope: string;
+    callback: (response: GisTokenResponse) => void;
+    error_callback?: (error: GisTokenClientError) => void;
+  }) => GisTokenClient;
+  revoke?: (token: string, done?: () => void) => void;
+}
+
+export interface GoogleAccountsGlobal {
+  accounts?: {
+    oauth2?: GisOAuth2Namespace;
+  };
+}
+
+declare global {
+  interface Window {
+    google?: GoogleAccountsGlobal;
+  }
+}
+
+let gisLoadPromise: Promise<void> | null = null;
+
+/**
+ * Dynamically injects https://accounts.google.com/gsi/client into document.head
+ * once on startup and resolves when google.accounts.oauth2 is ready.
+ */
+export function loadGoogleIdentityScript(): Promise<void> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return Promise.reject(
+      new Error('Google Identity Services nécessite un environnement navigateur.'),
+    );
+  }
+
+  if (window.google?.accounts?.oauth2) {
+    return Promise.resolve();
+  }
+
+  if (gisLoadPromise) {
+    return gisLoadPromise;
+  }
+
+  gisLoadPromise = new Promise<void>((resolve, reject) => {
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      `script[src="${GIS_SCRIPT_SRC}"]`,
+    );
+
+    if (existingScript) {
+      if (window.google?.accounts?.oauth2) {
+        resolve();
+        return;
+      }
+      const onLoad = () => resolve();
+      const onError = () => {
+        gisLoadPromise = null;
+        reject(
+          new Error(
+            'Impossible de charger Google Identity Services (https://accounts.google.com/gsi/client).',
+          ),
+        );
+      };
+      existingScript.addEventListener('load', onLoad, { once: true });
+      existingScript.addEventListener('error', onError, { once: true });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = GIS_SCRIPT_SRC;
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      gisLoadPromise = null;
+      reject(
+        new Error(
+          'Impossible de charger Google Identity Services (vérifiez votre connexion ou un bloqueur de scripts).',
+        ),
+      );
+    };
+    document.head.appendChild(script);
+  });
+
+  return gisLoadPromise;
+}
+
+export interface RequestGscTokenOptions {
+  oauth2?: GisOAuth2Namespace;
+  prompt?: string;
+}
+
+/**
+ * Initializes google.accounts.oauth2.initTokenClient with the exact Search Console
+ * read-only scope and triggers tokenClient.requestAccessToken().
+ */
+export function requestGscAccessToken(
+  clientId: string,
+  options?: RequestGscTokenOptions,
+): Promise<{ accessToken: string; expiresIn?: number }> {
+  const trimmedClientId = clientId.trim();
+  if (!trimmedClientId) {
+    return Promise.reject(
+      new Error(
+        "ID Client OAuth 2.0 manquant. Veuillez le configurer dans les paramètres API Google.",
+      ),
+    );
+  }
+
+  const oauth2 =
+    options?.oauth2 ??
+    (typeof window !== 'undefined' ? window.google?.accounts?.oauth2 : undefined);
+
+  if (!oauth2 || typeof oauth2.initTokenClient !== 'function') {
+    return Promise.reject(
+      new Error(
+        "La bibliothèque Google Identity Services n'est pas encore prête. Patientez un instant ou rechargez la page.",
+      ),
+    );
+  }
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      fn();
+    };
+
+    try {
+      const tokenClient = oauth2.initTokenClient({
+        client_id: trimmedClientId,
+        scope: GSC_OAUTH_SCOPE,
+        callback: (response) => {
+          if (response.error || !response.access_token) {
+            const detail =
+              response.error_description ||
+              response.error ||
+              "Autorisation refusée par Google.";
+            finish(() =>
+              reject(new Error(`Connexion Google Search Console annulée : ${detail}`)),
+            );
+            return;
+          }
+          finish(() =>
+            resolve({
+              accessToken: response.access_token as string,
+              expiresIn: response.expires_in,
+            }),
+          );
+        },
+        error_callback: (err) => {
+          const msg =
+            err?.type === 'popup_closed'
+              ? 'La fenêtre de connexion Google a été fermée avant la fin de l’authentification.'
+              : err?.type === 'popup_failed_to_open'
+                ? 'Le navigateur a bloqué la fenêtre pop-up Google. Autorisez les pop-ups pour ce site puis réessayez.'
+                : err?.message || "Erreur lors de l'ouverture de la fenêtre Google OAuth.";
+          finish(() => reject(new Error(msg)));
+        },
+      });
+
+      tokenClient.requestAccessToken(
+        options?.prompt ? { prompt: options.prompt } : undefined,
+      );
+    } catch (err) {
+      finish(() =>
+        reject(
+          new Error(
+            err instanceof Error
+              ? err.message
+              : "Impossible d'initialiser le client OAuth Google.",
+          ),
+        ),
+      );
+    }
+  });
+}
+
+export function revokeGscAccessToken(
+  accessToken: string,
+  oauth2?: GisOAuth2Namespace,
+): void {
+  if (!accessToken) return;
+  const api =
+    oauth2 ??
+    (typeof window !== 'undefined' ? window.google?.accounts?.oauth2 : undefined);
+  if (api && typeof api.revoke === 'function') {
+    try {
+      api.revoke(accessToken, () => {});
+    } catch {
+      // Ignore revoke errors during client sign-out
+    }
+  }
+}
+
+export function formatGscSiteLabel(siteUrl: string): string {
+  if (siteUrl.startsWith('sc-domain:')) {
+    return `${siteUrl.slice('sc-domain:'.length)} (Propriété de domaine)`;
+  }
+  return siteUrl.replace(/\/+$/, '');
+}
+
+export function extractDomainFromSiteUrl(siteUrl: string): string {
+  if (siteUrl.startsWith('sc-domain:')) {
+    return siteUrl.slice('sc-domain:'.length).replace(/^www\./, '').toLowerCase();
+  }
+  try {
+    return new URL(siteUrl).hostname.replace(/^www\./, '').toLowerCase();
+  } catch {
+    return siteUrl.replace(/^https?:\/\//i, '').replace(/^www\./, '').split('/')[0].toLowerCase();
+  }
+}
+
+export function translatePermissionLevel(level: string): string {
+  switch (level) {
+    case 'siteOwner':
+      return 'Propriétaire';
+    case 'siteFullUser':
+      return 'Accès complet';
+    case 'siteRestrictedUser':
+      return 'Accès restreint';
+    default:
+      return level;
+  }
+}
+
+interface RawGscSitesResponse {
+  siteEntry?: Array<{
+    siteUrl?: string;
+    permissionLevel?: string;
+  }>;
+  error?: {
+    code?: number;
+    message?: string;
+  };
+}
+
+/**
+ * Calls GET https://www.googleapis.com/webmasters/v3/sites with Authorization: Bearer {access_token}
+ * and returns the user's verified Search Console properties.
+ */
+export async function fetchGscVerifiedSites(
+  accessToken: string,
+  fetchImpl?: typeof fetch,
+): Promise<GscVerifiedSite[]> {
+  const fetcher = fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
+  if (!fetcher) {
+    throw new Error('Client HTTP indisponible pour interroger Google Search Console.');
+  }
+
+  const res = await fetcher(GSC_SITES_ENDPOINT, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: 'application/json',
+    },
+  });
+
+  const payload = (await res.json().catch(() => ({}))) as RawGscSitesResponse;
+
+  if (!res.ok || payload.error) {
+    if (res.status === 401) {
+      throw new Error(
+        'Votre session Google Search Console a expiré. Veuillez vous reconnecter.',
+      );
+    }
+    throw new Error(
+      payload.error?.message ||
+        `Erreur HTTP ${res.status} lors du chargement des sites Search Console.`,
+    );
+  }
+
+  const entries = Array.isArray(payload.siteEntry) ? payload.siteEntry : [];
+
+  return entries
+    .filter(
+      (item): item is { siteUrl: string; permissionLevel: string } =>
+        typeof item.siteUrl === 'string' &&
+        item.siteUrl.trim().length > 0 &&
+        item.permissionLevel !== 'siteUnverifiedUser',
+    )
+    .map((item) => ({
+      siteUrl: item.siteUrl,
+      permissionLevel: item.permissionLevel ?? 'siteOwner',
+      displayLabel: formatGscSiteLabel(item.siteUrl),
+    }))
+    .sort((a, b) => a.displayLabel.localeCompare(b.displayLabel, 'fr'));
+}
+
+function toIsoDate(date: Date): string {
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function getLast28DaysRange(now: Date = new Date()): {
+  startDate: string;
+  endDate: string;
+} {
+  const end = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+  );
+  const start = new Date(end.getTime() - 28 * 24 * 60 * 60 * 1000);
+  return {
+    startDate: toIsoDate(start),
+    endDate: toIsoDate(end),
+  };
+}
+
+export function buildGscSearchAnalyticsUrl(siteUrl: string): string {
+  return `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(
+    siteUrl,
+  )}/searchAnalytics/query`;
+}
+
+interface RawGscAnalyticsResponse {
+  rows?: Array<{
+    keys?: string[];
+    clicks?: number;
+    impressions?: number;
+    ctr?: number;
+    position?: number;
+  }>;
+  error?: {
+    code?: number;
+    message?: string;
+  };
+}
+
+/**
+ * Calls POST https://www.googleapis.com/webmasters/v3/sites/{encodeURIComponent(siteUrl)}/searchAnalytics/query
+ * over the last 28 days with dimensions: ["query"] and rowLimit: 10.
+ */
+export async function fetchGscSearchAnalytics28d(
+  accessToken: string,
+  siteUrl: string,
+  options?: {
+    fetchImpl?: typeof fetch;
+    now?: Date;
+  },
+): Promise<GscLiveAnalytics> {
+  const fetcher =
+    options?.fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
+  if (!fetcher) {
+    throw new Error('Client HTTP indisponible pour interroger Google Search Console.');
+  }
+
+  const { startDate, endDate } = getLast28DaysRange(options?.now);
+  const endpoint = buildGscSearchAnalyticsUrl(siteUrl);
+
+  const res = await fetcher(endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      startDate,
+      endDate,
+      dimensions: ['query'],
+      rowLimit: 10,
+    }),
+  });
+
+  const payload = (await res.json().catch(() => ({}))) as RawGscAnalyticsResponse;
+
+  if (!res.ok || payload.error) {
+    if (res.status === 401) {
+      throw new Error(
+        'Votre jeton Google Search Console a expiré. Veuillez vous reconnecter.',
+      );
+    }
+    throw new Error(
+      payload.error?.message ||
+        `Erreur HTTP ${res.status} lors de la lecture des statistiques Search Console.`,
+    );
+  }
+
+  const rawRows = Array.isArray(payload.rows) ? payload.rows : [];
+  const topQueries: GscLiveQueryRow[] = rawRows.slice(0, 10).map((row) => {
+    const clicks = Math.round(Number(row.clicks ?? 0));
+    const impressions = Math.round(Number(row.impressions ?? 0));
+    const rawCtr = Number(row.ctr ?? 0);
+    const ctrPct = Number((rawCtr * 100).toFixed(2));
+    const position = Number(Number(row.position ?? 0).toFixed(1));
+    return {
+      query: row.keys?.[0] ?? '(requête sans libellé)',
+      clicks,
+      impressions,
+      ctr: ctrPct,
+      position,
+    };
+  });
+
+  const totalClicks = topQueries.reduce((acc, r) => acc + r.clicks, 0);
+  const totalImpressions = topQueries.reduce((acc, r) => acc + r.impressions, 0);
+  const averageCtr =
+    totalImpressions > 0
+      ? Number(((totalClicks / totalImpressions) * 100).toFixed(2))
+      : 0;
+
+  let averagePosition = 0;
+  if (topQueries.length > 0) {
+    if (totalImpressions > 0) {
+      const weighted = topQueries.reduce(
+        (acc, r) => acc + r.position * r.impressions,
+        0,
+      );
+      averagePosition = Number((weighted / totalImpressions).toFixed(1));
+    } else {
+      const sumPos = topQueries.reduce((acc, r) => acc + r.position, 0);
+      averagePosition = Number((sumPos / topQueries.length).toFixed(1));
+    }
+  }
+
+  return {
+    siteUrl,
+    startDate,
+    endDate,
+    totalClicks,
+    totalImpressions,
+    averageCtr,
+    averagePosition,
+    topQueries,
+  };
+}
