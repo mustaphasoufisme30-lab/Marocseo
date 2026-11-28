@@ -6,7 +6,6 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { ApiSettingsModal } from './components/ApiSettingsModal';
 import { AuditSearchSection } from './components/AuditSearchSection';
 import { AuditSkeleton } from './components/AuditSkeleton';
 import { Header } from './components/Header';
@@ -26,12 +25,7 @@ import {
   validateAndNormalizeUrl,
 } from './utils/auditEngine';
 import {
-  clearGoogleApiCredentials,
-  type GoogleApiCredentials,
-  hasGscOAuthClientId,
-  loadGoogleApiCredentials,
-  purgeLegacyPageSpeedKey,
-  saveGoogleApiCredentials,
+  purgeLegacyBrowserApiStorage,
   type ServerApiConfigStatus,
 } from './utils/googleApiConfig';
 import {
@@ -39,7 +33,6 @@ import {
   fetchPageSpeedStrategy,
   fetchServerApiConfigStatus,
   initiateGoogleSearchConsoleAuth,
-  type MissingCredentialType,
 } from './utils/googleApiServices';
 import {
   extractDomainFromSiteUrl,
@@ -79,21 +72,12 @@ export default function App() {
     useState<boolean>(false);
   const [gscError, setGscError] = useState<string | null>(null);
 
-  // Public OAuth Client ID (local fallback) + server-side security status
-  const [apiCredentials, setApiCredentials] = useState<GoogleApiCredentials>(() =>
-    loadGoogleApiCredentials(),
-  );
+  // Server-managed API configuration status (no API keys or Client IDs in browser storage)
   const [serverApiStatus, setServerApiStatus] = useState<ServerApiConfigStatus>({
     pageSpeedServerConfigured: false,
     gscServerClientIdConfigured: false,
     gscServerClientId: '',
   });
-  const [isCheckingServerStatus, setIsCheckingServerStatus] =
-    useState<boolean>(false);
-  const [isApiSettingsOpen, setIsApiSettingsOpen] = useState<boolean>(false);
-  const [apiAlertMessage, setApiAlertMessage] = useState<string | null>(null);
-  const [apiFocusField, setApiFocusField] =
-    useState<MissingCredentialType | null>(null);
   const [apiStatusNotice, setApiStatusNotice] = useState<string | null>(null);
   const [auditSourceNotice, setAuditSourceNotice] = useState<string | null>(null);
 
@@ -103,17 +87,12 @@ export default function App() {
   const statusTimerRef = useRef<number | null>(null);
   const analyticsRequestSeqRef = useRef<number>(0);
 
-  const refreshServerConfigStatus = async () => {
-    setIsCheckingServerStatus(true);
-    const status = await fetchServerApiConfigStatus();
-    setServerApiStatus(status);
-    setIsCheckingServerStatus(false);
-  };
-
-  // Wipe any legacy PageSpeed key from localStorage, load GIS script, and check server config status
+  // Wipe any legacy API keys/IDs from localStorage, load GIS script, and read server config status
   useEffect(() => {
-    purgeLegacyPageSpeedKey();
-    void refreshServerConfigStatus();
+    purgeLegacyBrowserApiStorage();
+    fetchServerApiConfigStatus()
+      .then((status) => setServerApiStatus(status))
+      .catch(() => {});
     loadGoogleIdentityScript().catch(() => {
       // Handled gracefully with user feedback if user attempts OAuth sign-in
     });
@@ -134,17 +113,6 @@ export default function App() {
     statusTimerRef.current = window.setTimeout(() => {
       setApiStatusNotice(null);
     }, 5500);
-  };
-
-  const openApiSettings = (
-    alertMsg: string | null = null,
-    focus: MissingCredentialType | null = null,
-  ) => {
-    setApiCredentials(loadGoogleApiCredentials());
-    void refreshServerConfigStatus();
-    setApiAlertMessage(alertMsg);
-    setApiFocusField(focus);
-    setIsApiSettingsOpen(true);
   };
 
   const loadAnalyticsForSite = async (accessToken: string, siteUrl: string) => {
@@ -209,13 +177,20 @@ export default function App() {
   };
 
   const handleConnectGsc = async () => {
-    const authInit = initiateGoogleSearchConsoleAuth(undefined, serverApiStatus);
+    let effectiveStatus = serverApiStatus;
+    if (!effectiveStatus.gscServerClientId) {
+      effectiveStatus = await fetchServerApiConfigStatus();
+      setServerApiStatus(effectiveStatus);
+    }
+
+    const authInit = initiateGoogleSearchConsoleAuth(effectiveStatus);
     if (!authInit.ok) {
-      openApiSettings(authInit.error, authInit.missingCredential);
+      setGscError(authInit.error);
+      setActiveTab('gsc');
+      resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
 
-    setApiCredentials(loadGoogleApiCredentials());
     setIsConnectingGsc(true);
     setGscError(null);
 
@@ -383,31 +358,6 @@ export default function App() {
     void runAuditForUrl(presetUrl);
   };
 
-  const handleSaveApiCredentials = (next: GoogleApiCredentials) => {
-    const saved = saveGoogleApiCredentials(next);
-    setApiCredentials(saved);
-    setUrlError(null);
-    setApiAlertMessage(null);
-    setApiFocusField(null);
-    setIsApiSettingsOpen(false);
-    showTemporaryStatus('ID Client OAuth enregistré dans le navigateur.');
-  };
-
-  const handleClearApiCredentials = () => {
-    const cleared = clearGoogleApiCredentials();
-    setApiCredentials(cleared);
-    if (gscAccessToken) {
-      revokeGscAccessToken(gscAccessToken);
-    }
-    setGscAccessToken(null);
-    setGscSites([]);
-    setSelectedGscSiteUrl('');
-    setGscLiveAnalytics(null);
-    setGscError(null);
-    setAuditSourceNotice(null);
-    showTemporaryStatus('Identifiant OAuth local réinitialisé.');
-  };
-
   const handleNavigateTab = (tab: AuditTabId) => {
     setActiveTab(tab);
     resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -430,9 +380,6 @@ export default function App() {
   };
 
   const isGscConnected = gscAccessToken !== null;
-  const hasAnyConfiguredKey =
-    serverApiStatus.pageSpeedServerConfigured ||
-    hasGscOAuthClientId(apiCredentials, serverApiStatus);
 
   const tabs: Array<{
     id: AuditTabId;
@@ -467,12 +414,10 @@ export default function App() {
         activeTab={activeTab}
         isGscConnected={isGscConnected}
         isConnectingGsc={isConnectingGsc}
-        hasConfiguredKeys={hasAnyConfiguredKey}
         onNavigateTab={handleNavigateTab}
         onFocusSearch={handleFocusSearch}
         onConnectGsc={() => void handleConnectGsc()}
         onDisconnectGsc={handleDisconnectGsc}
-        onOpenApiSettings={() => openApiSettings(null, null)}
       />
 
       {apiStatusNotice && (
@@ -632,7 +577,6 @@ export default function App() {
                       onRequestStrategyAudit={(strategy) =>
                         void handleRequestPageSpeedStrategy(strategy)
                       }
-                      onOpenApiSettings={() => openApiSettings(null, 'pagespeed')}
                     />
                   )}
                   {activeTab === 'gsc' && (
@@ -674,23 +618,6 @@ export default function App() {
           <p>Relais serveur sécurisé · Export PDF</p>
         </div>
       </footer>
-
-      <ApiSettingsModal
-        isOpen={isApiSettingsOpen}
-        credentials={apiCredentials}
-        serverStatus={serverApiStatus}
-        isCheckingServerStatus={isCheckingServerStatus}
-        alertMessage={apiAlertMessage}
-        focusField={apiFocusField}
-        onClose={() => {
-          setIsApiSettingsOpen(false);
-          setApiAlertMessage(null);
-          setApiFocusField(null);
-        }}
-        onRefreshServerStatus={() => void refreshServerConfigStatus()}
-        onSave={handleSaveApiCredentials}
-        onClear={handleClearApiCredentials}
-      />
     </div>
   );
 }

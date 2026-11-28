@@ -2,13 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateAuditReport, PRESET_STORES } from './auditEngine';
 import {
-  clearGoogleApiCredentials,
-  hasGscOAuthClientId,
-  LEGACY_PAGESPEED_STORAGE_KEY,
-  loadGoogleApiCredentials,
-  purgeLegacyPageSpeedKey,
-  saveGoogleApiCredentials,
-  STORAGE_KEYS,
+  hasServerGscClientId,
+  LEGACY_STORAGE_KEYS,
+  purgeLegacyBrowserApiStorage,
   type StorageLike,
 } from './googleApiConfig';
 import {
@@ -38,37 +34,18 @@ test('PRESET_STORES contains only 1 Moroccan test site after removing two', () =
   assert.equal(PRESET_STORES[0].domain, 'atlasartisanat.ma');
 });
 
-test('localStorage helpers purge any legacy PageSpeed API key and only store public OAuth Client ID', () => {
+test('purgeLegacyBrowserApiStorage wipes both legacy PageSpeed key and OAuth Client ID from localStorage', () => {
   const storage = createMemoryStorage();
-  storage.setItem(LEGACY_PAGESPEED_STORAGE_KEY, 'AIzaSyOldInsecureKey');
-
-  const initial = loadGoogleApiCredentials(storage);
-  assert.equal(storage.getItem(LEGACY_PAGESPEED_STORAGE_KEY), null);
-  assert.equal(hasGscOAuthClientId(initial), false);
-
-  storage.setItem(LEGACY_PAGESPEED_STORAGE_KEY, 'AIzaSyShouldBePurged');
-  purgeLegacyPageSpeedKey(storage);
-  assert.equal(storage.getItem(LEGACY_PAGESPEED_STORAGE_KEY), null);
-
-  saveGoogleApiCredentials(
-    {
-      gscOAuthClientId: '  123456.apps.googleusercontent.com  ',
-    },
-    storage,
-  );
-
-  assert.equal(
-    storage.getItem(STORAGE_KEYS.gscOAuthClientId),
+  storage.setItem(LEGACY_STORAGE_KEYS.pageSpeedApiKey, 'AIzaSyOldInsecureKey');
+  storage.setItem(
+    LEGACY_STORAGE_KEYS.gscOAuthClientId,
     '123456.apps.googleusercontent.com',
   );
-  assert.equal(storage.getItem(LEGACY_PAGESPEED_STORAGE_KEY), null);
 
-  const loaded = loadGoogleApiCredentials(storage);
-  assert.equal(hasGscOAuthClientId(loaded), true);
+  purgeLegacyBrowserApiStorage(storage);
 
-  clearGoogleApiCredentials(storage);
-  const afterClear = loadGoogleApiCredentials(storage);
-  assert.equal(afterClear.gscOAuthClientId, '');
+  assert.equal(storage.getItem(LEGACY_STORAGE_KEYS.pageSpeedApiKey), null);
+  assert.equal(storage.getItem(LEGACY_STORAGE_KEYS.gscOAuthClientId), null);
 });
 
 test('fetchPageSpeedInsights calls same-origin /api/pagespeed without sending any client API key', async () => {
@@ -119,7 +96,6 @@ test('fetchPageSpeedInsights calls same-origin /api/pagespeed without sending an
   assert.equal(liveRes.pageSpeed.mobile.vitals[2].valueDisplay, '0,31');
   assert.equal(liveRes.pageSpeed.mobile.vitals[2].status, 'critique');
 
-  // Must call ONLY our same-origin /api/pagespeed proxy with strategy=mobile and NO key parameter
   assert.equal(requestedUrls.length, 1);
   assert.ok(requestedUrls[0].startsWith('/api/pagespeed?'));
   assert.ok(requestedUrls[0].includes('strategy=mobile'));
@@ -157,13 +133,13 @@ test('fetchServerApiConfigStatus parses server status safely', async () => {
       status: 200,
       json: async () => ({
         pageSpeedServerConfigured: true,
-        gscServerClientIdConfigured: false,
-        gscServerClientId: '',
+        gscServerClientIdConfigured: true,
+        gscServerClientId: '12345.apps.googleusercontent.com',
       }),
     }) as Response) as typeof fetch);
 
   assert.equal(status.pageSpeedServerConfigured, true);
-  assert.equal(status.gscServerClientIdConfigured, false);
+  assert.equal(hasServerGscClientId(status), true);
 });
 
 test('parsePageSpeedResponse falls back to originLoadingExperience when page-level CrUX is absent', () => {
@@ -197,9 +173,8 @@ test('parsePageSpeedResponse falls back to originLoadingExperience when page-lev
   assert.equal(parsedOrigin.vitals[2].status, 'conforme');
 });
 
-test('initiateGoogleSearchConsoleAuth prefers server OAuth Client ID and falls back to localStorage', () => {
-  const storage = createMemoryStorage();
-  const missing = initiateGoogleSearchConsoleAuth(storage, {
+test('initiateGoogleSearchConsoleAuth reads OAuth Client ID exclusively from server config status', () => {
+  const missing = initiateGoogleSearchConsoleAuth({
     pageSpeedServerConfigured: true,
     gscServerClientIdConfigured: false,
     gscServerClientId: '',
@@ -207,9 +182,10 @@ test('initiateGoogleSearchConsoleAuth prefers server OAuth Client ID and falls b
   assert.equal(missing.ok, false);
   if (!missing.ok) {
     assert.equal(missing.missingCredential, 'gsc');
+    assert.ok(missing.error.includes('GOOGLE_OAUTH_CLIENT_ID'));
   }
 
-  const fromServer = initiateGoogleSearchConsoleAuth(storage, {
+  const fromServer = initiateGoogleSearchConsoleAuth({
     pageSpeedServerConfigured: true,
     gscServerClientIdConfigured: true,
     gscServerClientId: 'server-client.apps.googleusercontent.com',
@@ -217,18 +193,5 @@ test('initiateGoogleSearchConsoleAuth prefers server OAuth Client ID and falls b
   assert.equal(fromServer.ok, true);
   if (fromServer.ok) {
     assert.equal(fromServer.clientId, 'server-client.apps.googleusercontent.com');
-  }
-
-  saveGoogleApiCredentials(
-    {
-      gscOAuthClientId: '987654321-abc.apps.googleusercontent.com',
-    },
-    storage,
-  );
-
-  const ready = initiateGoogleSearchConsoleAuth(storage);
-  assert.equal(ready.ok, true);
-  if (ready.ok) {
-    assert.equal(ready.clientId, '987654321-abc.apps.googleusercontent.com');
   }
 });

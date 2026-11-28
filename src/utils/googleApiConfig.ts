@@ -1,13 +1,7 @@
-export const LEGACY_PAGESPEED_STORAGE_KEY = 'marocseo_pagespeed_api_key';
-
-export const STORAGE_KEYS = {
+export const LEGACY_STORAGE_KEYS = {
+  pageSpeedApiKey: 'marocseo_pagespeed_api_key',
   gscOAuthClientId: 'marocseo_gsc_oauth_client_id',
 } as const;
-
-export interface GoogleApiCredentials {
-  /** Public Google OAuth 2.0 Web Client ID (...apps.googleusercontent.com). Never a secret key. */
-  gscOAuthClientId: string;
-}
 
 export interface ServerApiConfigStatus {
   pageSpeedServerConfigured: boolean;
@@ -33,74 +27,27 @@ function getDefaultStorage(): StorageLike | null {
 }
 
 /**
- * Automatically wipes any legacy PageSpeed API key that may have been stored
- * in browser localStorage in an earlier version so no secret ever remains client-side.
+ * Automatically wipes any legacy PageSpeed API key or OAuth Client ID
+ * previously stored in browser localStorage so all API configuration lives
+ * exclusively on the server.
  */
-export function purgeLegacyPageSpeedKey(
+export function purgeLegacyBrowserApiStorage(
   storage: StorageLike | null = getDefaultStorage(),
 ): void {
   if (!storage) return;
   try {
-    storage.removeItem(LEGACY_PAGESPEED_STORAGE_KEY);
+    storage.removeItem(LEGACY_STORAGE_KEYS.pageSpeedApiKey);
+    storage.removeItem(LEGACY_STORAGE_KEYS.gscOAuthClientId);
   } catch {
     // Ignore storage access errors
   }
 }
 
-export function loadGoogleApiCredentials(
-  storage: StorageLike | null = getDefaultStorage(),
-): GoogleApiCredentials {
-  if (!storage) {
-    return { gscOAuthClientId: '' };
-  }
-
-  purgeLegacyPageSpeedKey(storage);
-
-  try {
-    return {
-      gscOAuthClientId: (storage.getItem(STORAGE_KEYS.gscOAuthClientId) ?? '').trim(),
-    };
-  } catch {
-    return { gscOAuthClientId: '' };
-  }
-}
-
-export function saveGoogleApiCredentials(
-  credentials: GoogleApiCredentials,
-  storage: StorageLike | null = getDefaultStorage(),
-): GoogleApiCredentials {
-  const cleaned: GoogleApiCredentials = {
-    gscOAuthClientId: credentials.gscOAuthClientId.trim(),
-  };
-
-  if (storage) {
-    purgeLegacyPageSpeedKey(storage);
-    if (cleaned.gscOAuthClientId) {
-      storage.setItem(STORAGE_KEYS.gscOAuthClientId, cleaned.gscOAuthClientId);
-    } else {
-      storage.removeItem(STORAGE_KEYS.gscOAuthClientId);
-    }
-  }
-
-  return cleaned;
-}
-
-export function clearGoogleApiCredentials(
-  storage: StorageLike | null = getDefaultStorage(),
-): GoogleApiCredentials {
-  if (storage) {
-    purgeLegacyPageSpeedKey(storage);
-    storage.removeItem(STORAGE_KEYS.gscOAuthClientId);
-  }
-  return { gscOAuthClientId: '' };
-}
-
-export function hasGscOAuthClientId(
-  credentials: GoogleApiCredentials,
+export function hasServerGscClientId(
   serverStatus?: ServerApiConfigStatus | null,
 ): boolean {
-  if (serverStatus?.gscServerClientIdConfigured && serverStatus.gscServerClientId.trim()) {
-    return true;
-  }
-  return credentials.gscOAuthClientId.trim().length > 0;
+  return Boolean(
+    serverStatus?.gscServerClientIdConfigured &&
+      serverStatus.gscServerClientId.trim().length > 0,
+  );
 }

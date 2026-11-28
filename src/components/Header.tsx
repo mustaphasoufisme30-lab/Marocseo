@@ -1,28 +1,24 @@
-import { CheckCircle2, Link2, Loader2, LogOut, Settings } from 'lucide-react';
+import { CheckCircle2, Link2, Loader2, LogOut } from 'lucide-react';
 import type { AuditTabId } from '../types/audit';
 
 interface HeaderProps {
   activeTab: AuditTabId;
   isGscConnected: boolean;
   isConnectingGsc: boolean;
-  hasConfiguredKeys: boolean;
   onNavigateTab: (tab: AuditTabId) => void;
   onFocusSearch: () => void;
   onConnectGsc: () => void;
   onDisconnectGsc: () => void;
-  onOpenApiSettings: () => void;
 }
 
 export function Header({
   activeTab,
   isGscConnected,
   isConnectingGsc,
-  hasConfiguredKeys,
   onNavigateTab,
   onFocusSearch,
   onConnectGsc,
   onDisconnectGsc,
-  onOpenApiSettings,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
@@ -86,14 +82,14 @@ export function Header({
           </button>
         </nav>
 
-        {/* Zone 3: Google Search Console OAuth action / connected badge + Settings gear icon */}
+        {/* Zone 3: Google Search Console OAuth action / connected badge */}
         <div className="flex min-w-0 items-center justify-end gap-1.5 sm:gap-2">
           {isGscConnected ? (
             <>
               <span
                 role="status"
                 title="Search Console connectée"
-                className="inline-flex min-h-10 min-w-0 max-w-[120px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-2 text-xs font-semibold text-emerald-900 whitespace-nowrap sm:max-w-none sm:px-3 sm:text-sm"
+                className="inline-flex min-h-10 min-w-0 max-w-[145px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-900 whitespace-nowrap sm:max-w-none sm:px-3 sm:text-sm"
               >
                 <CheckCircle2
                   className="h-4 w-4 text-emerald-700 shrink-0"
@@ -138,20 +134,6 @@ export function Header({
               )}
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={onOpenApiSettings}
-            aria-label="Configuration des API Google"
-            title="Configuration des API Google"
-            className={`inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
-              hasConfiguredKeys
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                : 'border-slate-300 bg-white text-slate-600 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-950'
-            }`}
-          >
-            <Settings className="h-4 w-4" aria-hidden="true" />
-          </button>
         </div>
       </div>
     </header>

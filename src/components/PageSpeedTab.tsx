@@ -2,7 +2,6 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
-  KeyRound,
   Loader2,
   Monitor,
   RefreshCw,
@@ -21,7 +20,6 @@ interface PageSpeedTabProps {
   report: AuditReport;
   loadingStrategy?: DeviceStrategy | null;
   onRequestStrategyAudit?: (strategy: DeviceStrategy) => void;
-  onOpenApiSettings?: () => void;
 }
 
 const VITAL_STATUS: Record<
@@ -92,7 +90,6 @@ export function PageSpeedTab({
   report,
   loadingStrategy = null,
   onRequestStrategyAudit,
-  onOpenApiSettings,
 }: PageSpeedTabProps) {
   const [device, setDevice] = useState<DeviceStrategy>('mobile');
 
@@ -155,16 +152,6 @@ export function PageSpeedTab({
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {onOpenApiSettings && (
-                <button
-                  type="button"
-                  onClick={onOpenApiSettings}
-                  className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-900 transition-colors hover:bg-red-50 whitespace-nowrap"
-                >
-                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Configuration serveur</span>
-                </button>
-              )}
             {onRequestStrategyAudit && (
               <button
                 type="button"

@@ -6,11 +6,7 @@ import type {
   WebVitalMetric,
 } from '../types/audit';
 import { classifyVitalStatus, generateAuditReport } from './auditEngine';
-import {
-  loadGoogleApiCredentials,
-  type ServerApiConfigStatus,
-  type StorageLike,
-} from './googleApiConfig';
+import type { ServerApiConfigStatus } from './googleApiConfig';
 
 export const PAGESPEED_TIMEOUT_MS = 32000;
 
@@ -471,25 +467,22 @@ export async function fetchPageSpeedInsights(
 }
 
 export function initiateGoogleSearchConsoleAuth(
-  storage?: StorageLike | null,
   serverStatus?: ServerApiConfigStatus | null,
 ): GscAuthInitResult {
   const serverClientId = serverStatus?.gscServerClientId?.trim() ?? '';
-  const credentials = loadGoogleApiCredentials(storage);
-  const effectiveClientId = serverClientId || credentials.gscOAuthClientId;
 
-  if (!effectiveClientId) {
+  if (!serverClientId) {
     return {
       ok: false,
       missingCredential: 'gsc',
       error:
-        "ID Client OAuth 2.0 manquant. Veuillez configurer votre identifiant Google (...apps.googleusercontent.com) dans les paramètres avant de connecter Search Console.",
+        "ID Client OAuth 2.0 non configuré sur le serveur. Ajoutez la variable d'environnement GOOGLE_OAUTH_CLIENT_ID (ex. ...apps.googleusercontent.com) sur votre serveur (Vercel ou Secrets) puis redéployez.",
     };
   }
 
   return {
     ok: true,
-    clientId: effectiveClientId,
+    clientId: serverClientId,
     oauthScope: 'https://www.googleapis.com/auth/webmasters.readonly',
   };
 }
