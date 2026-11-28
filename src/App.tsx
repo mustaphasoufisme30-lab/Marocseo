@@ -29,13 +29,15 @@ import {
   clearGoogleApiCredentials,
   type GoogleApiCredentials,
   hasGscOAuthClientId,
-  hasPageSpeedApiKey,
   loadGoogleApiCredentials,
+  purgeLegacyPageSpeedKey,
   saveGoogleApiCredentials,
+  type ServerApiConfigStatus,
 } from './utils/googleApiConfig';
 import {
   fetchPageSpeedInsights,
   fetchPageSpeedStrategy,
+  fetchServerApiConfigStatus,
   initiateGoogleSearchConsoleAuth,
   type MissingCredentialType,
 } from './utils/googleApiServices';
@@ -77,10 +79,17 @@ export default function App() {
     useState<boolean>(false);
   const [gscError, setGscError] = useState<string | null>(null);
 
-  // Google API credentials stored in localStorage
+  // Public OAuth Client ID (local fallback) + server-side security status
   const [apiCredentials, setApiCredentials] = useState<GoogleApiCredentials>(() =>
     loadGoogleApiCredentials(),
   );
+  const [serverApiStatus, setServerApiStatus] = useState<ServerApiConfigStatus>({
+    pageSpeedServerConfigured: false,
+    gscServerClientIdConfigured: false,
+    gscServerClientId: '',
+  });
+  const [isCheckingServerStatus, setIsCheckingServerStatus] =
+    useState<boolean>(false);
   const [isApiSettingsOpen, setIsApiSettingsOpen] = useState<boolean>(false);
   const [apiAlertMessage, setApiAlertMessage] = useState<string | null>(null);
   const [apiFocusField, setApiFocusField] =
@@ -94,8 +103,17 @@ export default function App() {
   const statusTimerRef = useRef<number | null>(null);
   const analyticsRequestSeqRef = useRef<number>(0);
 
-  // Dynamically load https://accounts.google.com/gsi/client on app startup
+  const refreshServerConfigStatus = async () => {
+    setIsCheckingServerStatus(true);
+    const status = await fetchServerApiConfigStatus();
+    setServerApiStatus(status);
+    setIsCheckingServerStatus(false);
+  };
+
+  // Wipe any legacy PageSpeed key from localStorage, load GIS script, and check server config status
   useEffect(() => {
+    purgeLegacyPageSpeedKey();
+    void refreshServerConfigStatus();
     loadGoogleIdentityScript().catch(() => {
       // Handled gracefully with user feedback if user attempts OAuth sign-in
     });
@@ -123,6 +141,7 @@ export default function App() {
     focus: MissingCredentialType | null = null,
   ) => {
     setApiCredentials(loadGoogleApiCredentials());
+    void refreshServerConfigStatus();
     setApiAlertMessage(alertMsg);
     setApiFocusField(focus);
     setIsApiSettingsOpen(true);
@@ -190,7 +209,7 @@ export default function App() {
   };
 
   const handleConnectGsc = async () => {
-    const authInit = initiateGoogleSearchConsoleAuth();
+    const authInit = initiateGoogleSearchConsoleAuth(undefined, serverApiStatus);
     if (!authInit.ok) {
       openApiSettings(authInit.error, authInit.missingCredential);
       return;
@@ -246,17 +265,6 @@ export default function App() {
       return;
     }
 
-    // Check PageSpeed Insights API key from localStorage before launching audit
-    const latestCredentials = loadGoogleApiCredentials();
-    setApiCredentials(latestCredentials);
-    if (!hasPageSpeedApiKey(latestCredentials)) {
-      const msg =
-        "Clé API PageSpeed Insights manquante. Veuillez saisir votre clé API Google (AIza...) dans la configuration pour lancer l'audit.";
-      setUrlError(msg);
-      openApiSettings(msg, 'pagespeed');
-      return;
-    }
-
     setUrlError(null);
     setPdfNotice(null);
     setAuditSourceNotice(null);
@@ -265,17 +273,22 @@ export default function App() {
 
     const baseReport = generateAuditReport(validation.normalizedUrl);
 
-    // Run HTML SEO crawl (via CORS proxies) and PageSpeed Insights (strategy=mobile default) in parallel
+    // Run HTML SEO crawl (server relay + CORS fallbacks) and PageSpeed Insights (server-side proxy, strategy=mobile) in parallel
     const [seoHtmlResult, psiResult] = await Promise.all([
       runMoroccoSeoHtmlAudit(validation.normalizedUrl),
       fetchPageSpeedInsights(validation.normalizedUrl),
     ]);
 
-    if (!psiResult.ok) {
-      setIsAuditing(false);
-      setUrlError(psiResult.error);
-      openApiSettings(psiResult.error, psiResult.missingCredential);
-      return;
+    if (psiResult.serverKeyMissing) {
+      setServerApiStatus((prev) => ({
+        ...prev,
+        pageSpeedServerConfigured: false,
+      }));
+    } else if (psiResult.source === 'live') {
+      setServerApiStatus((prev) => ({
+        ...prev,
+        pageSpeedServerConfigured: true,
+      }));
     }
 
     const now = new Date();
@@ -334,22 +347,20 @@ export default function App() {
   };
 
   const handleRequestPageSpeedStrategy = async (strategy: DeviceStrategy) => {
-    const latestCredentials = loadGoogleApiCredentials();
-    setApiCredentials(latestCredentials);
-    if (!hasPageSpeedApiKey(latestCredentials)) {
-      const msg =
-        "Clé API PageSpeed Insights manquante. Veuillez saisir votre clé API Google (AIza...) dans la configuration.";
-      openApiSettings(msg, 'pagespeed');
-      return;
-    }
-
     setLoadingPageSpeedStrategy(strategy);
     const res = await fetchPageSpeedStrategy(report.url, strategy);
     setLoadingPageSpeedStrategy(null);
 
-    if (!res.ok) {
-      openApiSettings(res.error, res.missingCredential);
-      return;
+    if (res.serverKeyMissing) {
+      setServerApiStatus((prev) => ({
+        ...prev,
+        pageSpeedServerConfigured: false,
+      }));
+    } else if (res.source === 'live') {
+      setServerApiStatus((prev) => ({
+        ...prev,
+        pageSpeedServerConfigured: true,
+      }));
     }
 
     setReport((prev) => ({
@@ -379,7 +390,7 @@ export default function App() {
     setApiAlertMessage(null);
     setApiFocusField(null);
     setIsApiSettingsOpen(false);
-    showTemporaryStatus('Identifiants Google enregistrés dans le navigateur.');
+    showTemporaryStatus('ID Client OAuth enregistré dans le navigateur.');
   };
 
   const handleClearApiCredentials = () => {
@@ -394,7 +405,7 @@ export default function App() {
     setGscLiveAnalytics(null);
     setGscError(null);
     setAuditSourceNotice(null);
-    showTemporaryStatus('Clés API Google réinitialisées.');
+    showTemporaryStatus('Identifiant OAuth local réinitialisé.');
   };
 
   const handleNavigateTab = (tab: AuditTabId) => {
@@ -420,7 +431,8 @@ export default function App() {
 
   const isGscConnected = gscAccessToken !== null;
   const hasAnyConfiguredKey =
-    hasPageSpeedApiKey(apiCredentials) || hasGscOAuthClientId(apiCredentials);
+    serverApiStatus.pageSpeedServerConfigured ||
+    hasGscOAuthClientId(apiCredentials, serverApiStatus);
 
   const tabs: Array<{
     id: AuditTabId;
@@ -659,13 +671,15 @@ export default function App() {
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
           <p>MarocSEO Audit · Outil d&apos;audit SEO pour le e-commerce au Maroc</p>
-          <p>Configuration API locale · Export PDF</p>
+          <p>Relais serveur sécurisé · Export PDF</p>
         </div>
       </footer>
 
       <ApiSettingsModal
         isOpen={isApiSettingsOpen}
         credentials={apiCredentials}
+        serverStatus={serverApiStatus}
+        isCheckingServerStatus={isCheckingServerStatus}
         alertMessage={apiAlertMessage}
         focusField={apiFocusField}
         onClose={() => {
@@ -673,6 +687,7 @@ export default function App() {
           setApiAlertMessage(null);
           setApiFocusField(null);
         }}
+        onRefreshServerStatus={() => void refreshServerConfigStatus()}
         onSave={handleSaveApiCredentials}
         onClear={handleClearApiCredentials}
       />

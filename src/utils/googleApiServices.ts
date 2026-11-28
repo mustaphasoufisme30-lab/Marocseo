@@ -7,40 +7,31 @@ import type {
 } from '../types/audit';
 import { classifyVitalStatus, generateAuditReport } from './auditEngine';
 import {
-  hasGscOAuthClientId,
-  hasPageSpeedApiKey,
   loadGoogleApiCredentials,
+  type ServerApiConfigStatus,
   type StorageLike,
 } from './googleApiConfig';
 
-export const PAGESPEED_TIMEOUT_MS = 30000;
+export const PAGESPEED_TIMEOUT_MS = 32000;
 
 export type MissingCredentialType = 'pagespeed' | 'gsc';
 
-export interface PageSpeedStrategySuccess {
+export interface PageSpeedStrategyResult {
   ok: true;
   strategy: DeviceStrategy;
   source: 'live' | 'error';
+  serverKeyMissing?: boolean;
   profile: PageSpeedProfile;
   notice: string;
 }
 
-export interface PageSpeedFetchMissingKey {
-  ok: false;
-  missingCredential: 'pagespeed';
-  error: string;
-}
-
-export type PageSpeedStrategyResult = PageSpeedStrategySuccess | PageSpeedFetchMissingKey;
-
-export interface PageSpeedFetchSuccess {
+export interface PageSpeedFetchResult {
   ok: true;
   source: 'live' | 'error';
+  serverKeyMissing?: boolean;
   pageSpeed: Record<DeviceStrategy, PageSpeedProfile>;
   notice?: string;
 }
-
-export type PageSpeedFetchResult = PageSpeedFetchSuccess | PageSpeedFetchMissingKey;
 
 export interface GscAuthInitSuccess {
   ok: true;
@@ -81,10 +72,13 @@ interface CruxCollection {
 }
 
 export interface PsiResponsePayload {
-  error?: {
-    code?: number;
-    message?: string;
-  };
+  code?: string;
+  error?:
+    | string
+    | {
+        code?: number;
+        message?: string;
+      };
   loadingExperience?: CruxCollection;
   originLoadingExperience?: CruxCollection;
   lighthouseResult?: {
@@ -113,22 +107,60 @@ function mapCruxCategory(
   return fallbackStatus;
 }
 
-export function buildPageSpeedApiUrl(
+/**
+ * Builds the same-origin server proxy URL for PageSpeed Insights.
+ * The Google API key stays strictly on the server (process.env.PAGESPEED_API_KEY)
+ * and is never sent to or exposed in the browser.
+ */
+export function buildPageSpeedProxyUrl(
   normalizedUrl: string,
-  apiKey: string,
   strategy: DeviceStrategy = 'mobile',
 ): string {
   const params = new URLSearchParams({
     url: normalizedUrl,
-    key: apiKey,
     strategy,
-    locale: 'fr',
   });
-  params.append('category', 'performance');
-  params.append('category', 'accessibility');
-  params.append('category', 'best-practices');
-  params.append('category', 'seo');
-  return `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?${params.toString()}`;
+  return `/api/pagespeed?${params.toString()}`;
+}
+
+export async function fetchServerApiConfigStatus(
+  fetchImpl?: typeof fetch,
+): Promise<ServerApiConfigStatus> {
+  const fetcher = fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
+  if (!fetcher) {
+    return {
+      pageSpeedServerConfigured: false,
+      gscServerClientIdConfigured: false,
+      gscServerClientId: '',
+    };
+  }
+
+  try {
+    const res = await fetcher('/api/config-status', {
+      method: 'GET',
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      return {
+        pageSpeedServerConfigured: false,
+        gscServerClientIdConfigured: false,
+        gscServerClientId: '',
+      };
+    }
+    const data = (await res.json()) as Partial<ServerApiConfigStatus>;
+    return {
+      pageSpeedServerConfigured: Boolean(data.pageSpeedServerConfigured),
+      gscServerClientIdConfigured: Boolean(data.gscServerClientIdConfigured),
+      gscServerClientId:
+        typeof data.gscServerClientId === 'string' ? data.gscServerClientId.trim() : '',
+    };
+  } catch {
+    return {
+      pageSpeedServerConfigured: false,
+      gscServerClientIdConfigured: false,
+      gscServerClientId: '',
+    };
+  }
 }
 
 export function parsePageSpeedResponse(
@@ -151,7 +183,6 @@ export function parsePageSpeedResponse(
     typeof crux?.INTERACTION_TO_NEXT_PAINT?.percentile === 'number' ||
     typeof crux?.CUMULATIVE_LAYOUT_SHIFT_SCORE?.percentile === 'number';
 
-  // LCP (prefer CrUX field percentile when present, otherwise Lighthouse lab audit)
   const lcpMs =
     crux?.LARGEST_CONTENTFUL_PAINT_MS?.percentile ??
     audits?.['largest-contentful-paint']?.numericValue;
@@ -164,7 +195,6 @@ export function parsePageSpeedResponse(
     classifyVitalStatus('LCP', lcpSec),
   );
 
-  // INP (CrUX INTERACTION_TO_NEXT_PAINT -> Lighthouse interaction-to-next-paint -> max-potential-fid -> total-blocking-time)
   const inpMs =
     crux?.INTERACTION_TO_NEXT_PAINT?.percentile ??
     audits?.['interaction-to-next-paint']?.numericValue ??
@@ -177,7 +207,6 @@ export function parsePageSpeedResponse(
     classifyVitalStatus('INP', inpFinal),
   );
 
-  // CLS (CrUX returns integer scaled by 100 e.g. 12 => 0.12; Lighthouse returns decimal e.g. 0.12)
   const cruxClsRaw = crux?.CUMULATIVE_LAYOUT_SHIFT_SCORE?.percentile;
   const clsVal =
     typeof cruxClsRaw === 'number'
@@ -192,7 +221,6 @@ export function parsePageSpeedResponse(
     classifyVitalStatus('CLS', clsFinal),
   );
 
-  // FCP & TTFB
   const fcpMs =
     crux?.FIRST_CONTENTFUL_PAINT_MS?.percentile ??
     audits?.['first-contentful-paint']?.numericValue;
@@ -299,26 +327,29 @@ export function parsePageSpeedResponse(
   };
 }
 
+function extractPayloadError(payload: PsiResponsePayload, status: number): string {
+  if (typeof payload.error === 'string' && payload.error.trim()) {
+    return payload.error.trim();
+  }
+  if (
+    payload.error &&
+    typeof payload.error === 'object' &&
+    typeof payload.error.message === 'string' &&
+    payload.error.message.trim()
+  ) {
+    return payload.error.message.trim();
+  }
+  return `Erreur HTTP ${status} renvoyée par le relais PageSpeed Insights.`;
+}
+
 export async function fetchPageSpeedStrategy(
   normalizedUrl: string,
   strategy: DeviceStrategy = 'mobile',
   options?: {
-    storage?: StorageLike | null;
     fetchImpl?: typeof fetch;
     timeoutMs?: number;
   },
 ): Promise<PageSpeedStrategyResult> {
-  const credentials = loadGoogleApiCredentials(options?.storage);
-
-  if (!hasPageSpeedApiKey(credentials)) {
-    return {
-      ok: false,
-      missingCredential: 'pagespeed',
-      error:
-        "Clé API PageSpeed Insights manquante. Veuillez saisir votre clé API Google (AIza...) dans la configuration pour lancer l'audit.",
-    };
-  }
-
   const fallbackProfile = generateAuditReport(normalizedUrl).pageSpeed[strategy];
   const fetcher = options?.fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
   const timeoutMs = options?.timeoutMs ?? PAGESPEED_TIMEOUT_MS;
@@ -332,60 +363,66 @@ export async function fetchPageSpeedStrategy(
         ...fallbackProfile,
         source: 'error',
         vitalsOrigin: 'demo',
-        apiError: 'Client HTTP indisponible pour contacter Google PageSpeed Insights.',
+        apiError: 'Client HTTP indisponible pour contacter le relais PageSpeed.',
       },
-      notice: 'Impossible de contacter Google PageSpeed Insights depuis cet environnement.',
+      notice: 'Impossible de contacter le relais PageSpeed depuis cet environnement.',
     };
   }
 
-  const endpoint = buildPageSpeedApiUrl(
-    normalizedUrl,
-    credentials.pageSpeedApiKey,
-    strategy,
-  );
+  const endpoint = buildPageSpeedProxyUrl(normalizedUrl, strategy);
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const res = await fetcher(endpoint, { signal: controller.signal });
+    const res = await fetcher(endpoint, {
+      method: 'GET',
+      signal: controller.signal,
+      cache: 'no-store',
+    });
     clearTimeout(timeoutId);
 
     const payload = (await res.json().catch(() => ({}))) as PsiResponsePayload;
 
     if (!res.ok || payload.error) {
-      const apiDetail =
-        payload.error?.message ?? `Erreur HTTP ${res.status} renvoyée par Google PageSpeed Insights.`;
+      const apiDetail = extractPayloadError(payload, res.status);
+      const isServerKeyMissing =
+        res.status === 503 || payload.code === 'SERVER_KEY_NOT_CONFIGURED';
+
       return {
         ok: true,
         strategy,
         source: 'error',
+        serverKeyMissing: isServerKeyMissing,
         profile: {
           ...fallbackProfile,
           source: 'error',
           vitalsOrigin: 'demo',
           apiError: apiDetail,
         },
-        notice: `Erreur API PageSpeed Insights (${strategy}) : ${apiDetail}`,
+        notice: isServerKeyMissing
+          ? 'PageSpeed Insights attend la variable serveur PAGESPEED_API_KEY (audit SEO HTML effectué).'
+          : `Erreur PageSpeed Insights (${strategy}) : ${apiDetail}`,
       };
     }
 
     const parsedProfile = parsePageSpeedResponse(payload, fallbackProfile);
-    const strategyLabel = strategy === 'mobile' ? 'Mobile (strategy=mobile)' : 'Desktop (strategy=desktop)';
+    const strategyLabel =
+      strategy === 'mobile' ? 'Mobile (strategy=mobile)' : 'Desktop (strategy=desktop)';
 
     return {
       ok: true,
       strategy,
       source: 'live',
       profile: parsedProfile,
-      notice: `Mesures réelles Google PageSpeed Insights chargées en mode ${strategyLabel}.`,
+      notice: `Mesures réelles Google PageSpeed Insights chargées via relais sécurisé en mode ${strategyLabel}.`,
     };
   } catch (err) {
     clearTimeout(timeoutId);
     const apiDetail =
       err instanceof Error && err.name === 'AbortError'
         ? 'Délai dépassé (30 s) lors de l’interrogation de Google PageSpeed Insights.'
-        : 'Impossible de joindre l’API Google PageSpeed Insights (vérifiez votre connexion ou votre clé API).';
+        : 'Impossible de joindre le relais serveur PageSpeed Insights.';
 
     return {
       ok: true,
@@ -403,28 +440,23 @@ export async function fetchPageSpeedStrategy(
 }
 
 /**
- * Calls the official Google PageSpeed Insights API in Mobile mode by default (strategy=mobile),
+ * Calls the server-side PageSpeed Insights proxy in Mobile mode by default (strategy=mobile),
  * since Moroccan e-commerce traffic is predominantly mobile. Desktop can be loaded on demand.
  */
 export async function fetchPageSpeedInsights(
   normalizedUrl: string,
   options?: {
-    storage?: StorageLike | null;
     fetchImpl?: typeof fetch;
     timeoutMs?: number;
   },
 ): Promise<PageSpeedFetchResult> {
   const mobileResult = await fetchPageSpeedStrategy(normalizedUrl, 'mobile', options);
-
-  if (!mobileResult.ok) {
-    return mobileResult;
-  }
-
   const fallbackDesktop = generateAuditReport(normalizedUrl).pageSpeed.desktop;
 
   return {
     ok: true,
     source: mobileResult.source,
+    serverKeyMissing: mobileResult.serverKeyMissing,
     pageSpeed: {
       mobile: mobileResult.profile,
       desktop: {
@@ -440,10 +472,13 @@ export async function fetchPageSpeedInsights(
 
 export function initiateGoogleSearchConsoleAuth(
   storage?: StorageLike | null,
+  serverStatus?: ServerApiConfigStatus | null,
 ): GscAuthInitResult {
+  const serverClientId = serverStatus?.gscServerClientId?.trim() ?? '';
   const credentials = loadGoogleApiCredentials(storage);
+  const effectiveClientId = serverClientId || credentials.gscOAuthClientId;
 
-  if (!hasGscOAuthClientId(credentials)) {
+  if (!effectiveClientId) {
     return {
       ok: false,
       missingCredential: 'gsc',
@@ -454,7 +489,7 @@ export function initiateGoogleSearchConsoleAuth(
 
   return {
     ok: true,
-    clientId: credentials.gscOAuthClientId,
+    clientId: effectiveClientId,
     oauthScope: 'https://www.googleapis.com/auth/webmasters.readonly',
   };
 }

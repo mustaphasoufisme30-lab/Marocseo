@@ -148,23 +148,23 @@ export function PageSpeedTab({
               <p className="font-semibold text-red-950">
                 Échec de l&apos;appel Google PageSpeed Insights (strategy={device})
               </p>
-              <p className="mt-0.5 text-xs text-red-900/90">
-                {profile.apiError ?? 'Vérifiez votre clé API Google ou réessayez.'}
-              </p>
+                <p className="mt-0.5 text-xs text-red-900/90">
+                  {profile.apiError ?? 'Vérifiez la variable serveur PAGESPEED_API_KEY ou réessayez.'}
+                </p>
+              </div>
             </div>
-          </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {onOpenApiSettings && (
-              <button
-                type="button"
-                onClick={onOpenApiSettings}
-                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-900 transition-colors hover:bg-red-50 whitespace-nowrap"
-              >
-                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Vérifier la clé API</span>
-              </button>
-            )}
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {onOpenApiSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenApiSettings}
+                  className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-900 transition-colors hover:bg-red-50 whitespace-nowrap"
+                >
+                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Configuration serveur</span>
+                </button>
+              )}
             {onRequestStrategyAudit && (
               <button
                 type="button"

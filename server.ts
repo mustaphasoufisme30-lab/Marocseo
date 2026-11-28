@@ -1,8 +1,16 @@
+import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fetchPublicHtmlServerSide } from './server/htmlFetcher.ts';
+import {
+  checkPageSpeedRateLimit,
+  extractClientIp,
+  getServerConfigStatus,
+  isAllowedSameOriginRequest,
+  proxyPageSpeedRequest,
+} from './server/pageSpeedProxy.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,6 +21,56 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
   app.disable('x-powered-by');
+
+  app.get('/api/config-status', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json(getServerConfigStatus());
+  });
+
+  app.get('/api/pagespeed', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+
+    if (!isAllowedSameOriginRequest(req.headers)) {
+      res.status(403).json({
+        code: 'FORBIDDEN_ORIGIN',
+        error: 'Requête cross-origin refusée par le serveur MarocSEO.',
+      });
+      return;
+    }
+
+    const clientIp = extractClientIp(req.headers, req.socket?.remoteAddress);
+    const rate = checkPageSpeedRateLimit(clientIp);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({
+        code: 'RATE_LIMITED',
+        error: `Trop de requêtes PageSpeed. Veuillez réessayer dans ${rate.retryAfterSec} secondes.`,
+      });
+      return;
+    }
+
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
+    const strategy = typeof req.query.strategy === 'string' ? req.query.strategy : 'mobile';
+
+    if (!rawUrl.trim()) {
+      res.status(400).json({
+        code: 'INVALID_URL',
+        error: 'Paramètre "url" requis.',
+      });
+      return;
+    }
+
+    const result = await proxyPageSpeedRequest({ rawUrl, strategy });
+    if (!result.ok) {
+      res.status(result.status).json({
+        code: result.code,
+        error: result.error,
+      });
+      return;
+    }
+
+    res.status(200).json(result.payload);
+  });
 
   app.get('/api/fetch-html', async (req, res) => {
     const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
@@ -38,6 +96,7 @@ async function startServer() {
       status: { http_code: result.status },
     });
   });
+
 
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
