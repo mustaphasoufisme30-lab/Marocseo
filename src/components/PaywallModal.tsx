@@ -11,7 +11,6 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import {
   FREE_AUDIT_LIMIT,
   getSafePayhipCheckoutUrl,
-  normalizeLicenseKeyInput,
   PAYHIP_CHECKOUT_URL,
   verifyPayhipLicenseKey,
 } from '../utils/proLicense';
@@ -21,7 +20,7 @@ interface PaywallModalProps {
   reason: 'limit_reached' | 'upgrade_click';
   auditsRemaining: number;
   onClose: () => void;
-  onActivated: (licenseKey: string, mode: 'payhip' | 'local-test') => void;
+  onActivated: (licenseKey: string) => void;
 }
 
 const PRO_BENEFITS = [
@@ -51,14 +50,14 @@ export function PaywallModal({
 }: PaywallModalProps) {
   const [licenseInput, setLicenseInput] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
-  const [errorTitle, setErrorTitle] = useState('Clé de licence non reconnue');
+  const [errorTitle, setErrorTitle] = useState('Clé invalide');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setErrorMessage(null);
-      setErrorTitle('Clé de licence non reconnue');
+      setErrorTitle('Clé invalide');
     }
   }, [isOpen]);
 
@@ -80,38 +79,23 @@ export function PaywallModal({
 
   const handleSubmitLicense = async (e: FormEvent) => {
     e.preventDefault();
-    const cleaned = normalizeLicenseKeyInput(licenseInput);
-    if (!cleaned) {
-      setErrorTitle('Clé de licence manquante');
-      setErrorMessage(
-        'Veuillez coller votre clé de licence reçue par e-mail avant de valider.',
-      );
-      inputRef.current?.focus();
-      return;
-    }
-
-    if (cleaned !== licenseInput) {
-      setLicenseInput(cleaned);
-    }
-
     setIsVerifying(true);
     setErrorMessage(null);
 
-    const result = await verifyPayhipLicenseKey(cleaned);
+    const result = await verifyPayhipLicenseKey(licenseInput);
     setIsVerifying(false);
 
     if (!result.valid || !result.licenseKey) {
-      setErrorTitle(result.errorTitle ?? 'Clé de licence non reconnue');
+      setErrorTitle(result.errorTitle ?? 'Clé invalide');
       setErrorMessage(
-        result.error ??
-          'Clé de licence invalide. Vérifiez la clé reçue par e-mail puis réessayez.',
+        result.error ?? 'Clé invalide, vérifie ta clé ou contacte le support',
       );
       inputRef.current?.focus();
       return;
     }
 
     setLicenseInput('');
-    onActivated(result.licenseKey, result.mode ?? 'payhip');
+    onActivated(result.licenseKey);
   };
 
   return (
@@ -205,7 +189,7 @@ export function PaywallModal({
             </p>
           </div>
 
-          {/* License Activation Form */}
+          {/* License Activation Form — Payhip API v2 is the sole source of truth */}
           <form
             onSubmit={(e) => void handleSubmitLicense(e)}
             className="mt-6 border-t border-slate-200 pt-5"
@@ -218,8 +202,8 @@ export function PaywallModal({
               Collez votre clé de licence reçue par e-mail
             </label>
 
-            <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row">
-              <div className="relative flex-1">
+            <div className="mt-2.5 flex flex-col gap-2.5">
+              <div className="relative w-full">
                 <KeyRound
                   className={`pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 ${
                     errorMessage ? 'text-red-500' : 'text-slate-400'
@@ -235,8 +219,10 @@ export function PaywallModal({
                     setLicenseInput(e.target.value);
                     if (errorMessage) setErrorMessage(null);
                   }}
-                  placeholder="Ex. XXXX-XXXX-XXXX"
+                  placeholder="Ex. XXXXX-XXXXX-XXXXX-XXXXX"
                   autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="characters"
                   spellCheck={false}
                   disabled={isVerifying}
                   aria-invalid={Boolean(errorMessage)}
@@ -252,15 +238,15 @@ export function PaywallModal({
               <button
                 type="submit"
                 disabled={isVerifying}
-                className="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
               >
                 {isVerifying ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
-                    <span>Vérification…</span>
+                    <span>Vérification...</span>
                   </>
                 ) : (
-                  <span>Activer la Version Pro</span>
+                  <span>Vérifier / Débloquer</span>
                 )}
               </button>
             </div>

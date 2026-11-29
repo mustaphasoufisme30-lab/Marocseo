@@ -2,20 +2,17 @@
 // Configuration Payhip & Essai Gratuit — MarocSEO Audit Pro
 // ============================================================================
 
-/** Lien de paiement Payhip (remplacez par l'URL de votre produit Payhip) */
+/** Lien de paiement Payhip */
 export const PAYHIP_CHECKOUT_URL = 'https://payhip.com/b/iaFEd';
 
 /** Nombre d'audits complets offerts gratuitement avant le passage en Version Pro */
 export const FREE_AUDIT_LIMIT = 1;
 
-/**
- * Clé de test locale configurable pour tester le déblocage Pro immédiatement
- * avant la mise en ligne (laissez vide '' pour désactiver en production).
- */
-export const LOCAL_TEST_LICENSE_KEY = 'HIBA-2026';
-
 export const LICENSE_STORAGE_KEYS = {
   freeAuditsUsed: 'marocseo_free_audits_used',
+  licenceValide: 'licence_valide',
+  licenceKey: 'licence_key',
+  // Legacy keys kept in sync for existing unlocked sessions
   proStatus: 'marocseo_pro_status',
   proLicenseKey: 'marocseo_pro_license_key',
 } as const;
@@ -37,36 +34,23 @@ export interface ProLicenseState {
 export interface LicenseVerificationResult {
   valid: boolean;
   licenseKey?: string;
-  mode?: 'payhip' | 'local-test';
   buyerEmail?: string;
+  data?: Record<string, unknown>;
   errorTitle?: string;
   error?: string;
 }
 
 /**
- * Cleans up keys pasted from Payhip confirmation emails (especially on mobile):
- * strips invisible zero-width chars, converts typographic dashes to '-',
- * removes copied prefixes ("License key:", "Clé de licence :"), and trims quotes/spaces.
+ * Cleans surrounding spaces and invisible characters copied from emails
+ * without truncating or validating the key locally (Payhip API is the sole source of truth).
  */
 export function normalizeLicenseKeyInput(rawKey: string): string {
-  let cleaned = rawKey
+  return rawKey
     .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD]/g, '')
     .replace(/[\u2010\u2011\u2012\u2013\u2014\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-')
     .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
-    .trim();
-
-  cleaned = cleaned.replace(
-    /^(?:license\s*key|cl[ée]\s*(?:de\s*)?licence)\s*[:#-]\s*/i,
-    '',
-  );
-
-  cleaned = cleaned
-    .replace(/^["'«»`“”‘’([{\s]+/, '')
-    .replace(/["'«»`“”‘’)\]}.,;\s]+$/, '')
-    .replace(/\s*-\s*/g, '-')
-    .trim();
-
-  return cleaned;
+    .trim()
+    .toUpperCase();
 }
 
 function getDefaultStorage(): StorageLike | null {
@@ -105,9 +89,20 @@ export function loadProLicenseState(storage?: StorageLike | null): ProLicenseSta
   }
 
   try {
-    const rawPro = store.getItem(LICENSE_STORAGE_KEYS.proStatus);
-    const rawKey = (store.getItem(LICENSE_STORAGE_KEYS.proLicenseKey) ?? '').trim();
-    const isPro = rawPro === 'active' && rawKey.length >= 3;
+    const licenceValide = store.getItem(LICENSE_STORAGE_KEYS.licenceValide);
+    const savedLicenceKey = (
+      store.getItem(LICENSE_STORAGE_KEYS.licenceKey) ?? ''
+    ).trim();
+
+    const legacyPro = store.getItem(LICENSE_STORAGE_KEYS.proStatus);
+    const legacyKey = (
+      store.getItem(LICENSE_STORAGE_KEYS.proLicenseKey) ?? ''
+    ).trim();
+
+    const isPro =
+      (licenceValide === 'oui' && savedLicenceKey.length > 0) ||
+      (legacyPro === 'active' && legacyKey.length > 0);
+    const activeKey = savedLicenceKey || legacyKey;
 
     const parsedUsed = Number.parseInt(
       store.getItem(LICENSE_STORAGE_KEYS.freeAuditsUsed) ?? '0',
@@ -120,7 +115,7 @@ export function loadProLicenseState(storage?: StorageLike | null): ProLicenseSta
 
     return {
       isPro,
-      licenseKey: isPro ? rawKey : '',
+      licenseKey: isPro ? activeKey : '',
       auditsUsed,
       auditsRemaining,
       isLimitReached: !isPro && auditsRemaining === 0,
@@ -173,6 +168,8 @@ export function saveActivatedProLicense(
   const cleanedKey = normalizeLicenseKeyInput(licenseKey);
   const store = storage === undefined ? getDefaultStorage() : storage;
   try {
+    store?.setItem(LICENSE_STORAGE_KEYS.licenceValide, 'oui');
+    store?.setItem(LICENSE_STORAGE_KEYS.licenceKey, cleanedKey);
     store?.setItem(LICENSE_STORAGE_KEYS.proStatus, 'active');
     store?.setItem(LICENSE_STORAGE_KEYS.proLicenseKey, cleanedKey);
   } catch {
@@ -194,40 +191,21 @@ export function formatFreeTrialLabel(auditsRemaining: number): string {
 }
 
 /**
- * Verifies a user-submitted license key:
- * 1. Normalizes pasted input (invisible email characters, typographic dashes, spaces).
- * 2. Checks the configurable local test key for immediate pre-launch testing.
- * 3. Calls the same-origin server endpoint /api/verify-license, which verifies the key
- *    against Payhip server-side without exposing secret keys in the browser.
+ * Verifies a user-submitted Payhip license key strictly via POST /api/verify-license.
+ * No local hardcoded key check and no local length check — Payhip API v2 is the sole source of truth.
  */
 export async function verifyPayhipLicenseKey(
   rawKey: string,
   options?: {
     fetchImpl?: typeof fetch;
-    testKey?: string;
   },
 ): Promise<LicenseVerificationResult> {
-  const normalizedKey = normalizeLicenseKeyInput(rawKey);
-  if (!normalizedKey) {
+  const cleanedKey = normalizeLicenseKeyInput(rawKey);
+  if (!cleanedKey) {
     return {
       valid: false,
-      errorTitle: 'Clé de licence manquante',
-      error: 'Veuillez coller votre clé de licence avant de cliquer sur Activer.',
-    };
-  }
-
-  const configuredTestKey = (
-    options?.testKey !== undefined ? options.testKey : LOCAL_TEST_LICENSE_KEY
-  ).trim();
-
-  if (
-    configuredTestKey.length > 0 &&
-    normalizedKey.toUpperCase() === configuredTestKey.toUpperCase()
-  ) {
-    return {
-      valid: true,
-      licenseKey: configuredTestKey,
-      mode: 'local-test',
+      errorTitle: 'Clé invalide',
+      error: 'Clé invalide, vérifie ta clé ou contacte le support',
     };
   }
 
@@ -237,104 +215,79 @@ export async function verifyPayhipLicenseKey(
   if (!fetcher) {
     return {
       valid: false,
-      errorTitle: 'Erreur de connexion',
-      error: 'Client HTTP indisponible pour vérifier votre clé de licence.',
+      errorTitle: 'Erreur de vérification',
+      error: 'Erreur de vérification',
     };
   }
 
   try {
-    const res = await fetcher(
-      `/api/verify-license?license_key=${encodeURIComponent(normalizedKey)}`,
-      {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-        },
+    const res = await fetcher('/api/verify-license', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
       },
-    );
+      body: JSON.stringify({ license_key: cleanedKey }),
+    });
 
     const payload = (await res.json().catch(() => ({}))) as {
       valid?: boolean;
       licenseKey?: string;
       buyerEmail?: string;
+      data?: Record<string, unknown>;
       code?: string;
+      message?: string;
       error?: string;
     };
 
-    if (res.ok && payload.valid) {
+    if (res.ok && payload.valid === true) {
+      const verifiedKey =
+        typeof payload.licenseKey === 'string' && payload.licenseKey.trim()
+          ? payload.licenseKey.trim()
+          : typeof payload.data?.license_key === 'string' &&
+              payload.data.license_key.trim()
+            ? payload.data.license_key.trim()
+            : cleanedKey;
+
       return {
         valid: true,
-        licenseKey: payload.licenseKey ?? normalizedKey,
+        licenseKey: verifiedKey,
         buyerEmail: payload.buyerEmail,
-        mode: 'payhip',
+        data: payload.data,
       };
     }
 
-    if (payload.code === 'RATE_LIMITED' && payload.error) {
+    if (payload.code === 'RATE_LIMITED' && (payload.message || payload.error)) {
       return {
         valid: false,
         errorTitle: 'Trop de tentatives',
-        error: payload.error,
+        error: payload.message ?? payload.error,
       };
     }
 
-    if (payload.code === 'KEY_DISABLED') {
+    if (
+      res.status >= 500 ||
+      payload.code === 'UPSTREAM_ERROR' ||
+      payload.code === 'SERVER_KEY_MISSING' ||
+      payload.code === 'FORBIDDEN_ORIGIN'
+    ) {
       return {
         valid: false,
-        errorTitle: 'Licence désactivée',
-        error:
-          'Clé de licence invalide : cette licence Payhip a été désactivée ou remboursée.',
-      };
-    }
-
-    if (payload.code === 'INVALID_KEY') {
-      return {
-        valid: false,
-        errorTitle: 'Format de clé invalide',
-        error:
-          'Clé de licence invalide : vérifiez que vous avez collé uniquement la clé reçue par e-mail (sans texte supplémentaire).',
-      };
-    }
-
-    if (payload.code === 'SERVER_KEY_MISSING') {
-      return {
-        valid: false,
-        errorTitle: 'Vérification non configurée',
-        error:
-          'La vérification des licences Payhip n’est pas encore configurée sur ce serveur. Ajoutez votre clé secrète produit côté hébergement puis réessayez.',
-      };
-    }
-
-    if (payload.code === 'UPSTREAM_ERROR') {
-      return {
-        valid: false,
-        errorTitle: 'Service Payhip indisponible',
-        error:
-          'Payhip a refusé ou n’a pas répondu à la vérification. Vérifiez la clé secrète du produit configurée sur le serveur ou réessayez dans un instant.',
-      };
-    }
-
-    if (payload.code === 'FORBIDDEN_ORIGIN') {
-      return {
-        valid: false,
-        errorTitle: 'Requête refusée',
-        error:
-          'La vérification a été refusée par le contrôle d’origine. Rechargez la page puis réessayez.',
+        errorTitle: 'Erreur de vérification',
+        error: 'Erreur de vérification',
       };
     }
 
     return {
       valid: false,
-      errorTitle: 'Clé de licence non reconnue',
-      error:
-        'Clé de licence invalide ou introuvable pour ce produit Payhip. Vérifiez la clé reçue par e-mail (et assurez-vous qu’elle correspond bien au produit MarocSEO Audit Pro).',
+      errorTitle: 'Clé invalide',
+      error: 'Clé invalide, vérifie ta clé ou contacte le support',
     };
   } catch {
     return {
       valid: false,
-      errorTitle: 'Erreur de connexion',
-      error:
-        'Impossible de vérifier la clé de licence pour le moment. Vérifiez votre connexion puis réessayez.',
+      errorTitle: 'Erreur de vérification',
+      error: 'Erreur de vérification',
     };
   }
 }

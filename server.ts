@@ -25,6 +25,7 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
   app.disable('x-powered-by');
+  app.use(express.json({ limit: '16kb' }));
 
   app.get('/api/config-status', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -101,13 +102,14 @@ async function startServer() {
     });
   });
 
-  app.get('/api/verify-license', async (req, res) => {
+  app.post('/api/verify-license', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
 
     if (!isAllowedSameOriginRequest(req.headers)) {
       res.status(403).json({
+        valid: false,
         code: 'FORBIDDEN_ORIGIN',
-        error: 'Requête cross-origin refusée par le serveur MarocSEO.',
+        message: 'Erreur de vérification',
       });
       return;
     }
@@ -117,27 +119,36 @@ async function startServer() {
     if (!rate.allowed) {
       res.setHeader('Retry-After', String(rate.retryAfterSec));
       res.status(429).json({
+        valid: false,
         code: 'RATE_LIMITED',
-        error: `Trop de tentatives de vérification. Veuillez réessayer dans ${rate.retryAfterSec} secondes.`,
+        message: `Trop de tentatives. Réessayez dans ${rate.retryAfterSec} secondes.`,
       });
       return;
     }
 
-    const rawKey =
-      typeof req.query.license_key === 'string' ? req.query.license_key : '';
+    const body =
+      req.body && typeof req.body === 'object'
+        ? (req.body as Record<string, unknown>)
+        : {};
+    const rawKey = typeof body.license_key === 'string' ? body.license_key : '';
+
     if (!rawKey.trim()) {
       res.status(400).json({
+        valid: false,
         code: 'INVALID_KEY',
-        error: 'Veuillez saisir une clé de licence.',
+        message: 'Clé invalide',
       });
       return;
     }
 
     const result = await verifyPayhipLicenseServerSide({ rawKey });
     if (!result.ok) {
+      const isUpstream =
+        result.code === 'UPSTREAM_ERROR' || result.code === 'SERVER_KEY_MISSING';
       res.status(result.status).json({
+        valid: false,
         code: result.code,
-        error: result.error,
+        message: isUpstream ? 'Erreur de vérification' : 'Clé invalide',
       });
       return;
     }
@@ -146,6 +157,13 @@ async function startServer() {
       valid: true,
       licenseKey: result.licenseKey,
       buyerEmail: result.buyerEmail,
+      data: {
+        license_key: result.licenseKey,
+        buyer_email: result.buyerEmail,
+        uses: result.uses,
+        product_link: result.productLink,
+        enabled: true,
+      },
     });
   });
 

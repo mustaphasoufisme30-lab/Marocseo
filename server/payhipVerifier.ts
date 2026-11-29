@@ -67,6 +67,7 @@ export function resolvePayhipSecretKeys(
   const keys: string[] = [];
 
   for (const raw of [
+    ...splitConfiguredSecrets(env.PAYHIP_PRODUCT_SECRET),
     ...splitConfiguredSecrets(env.PAYHIP_PRODUCT_SECRET_KEY),
     ...splitConfiguredSecrets(env.PAYHIP_API_KEY),
   ]) {
@@ -86,12 +87,11 @@ export function resolvePayhipProductSecretKey(
 }
 
 /**
- * Normalizes a license key pasted from an email client (especially mobile Gmail):
+ * Normalizes a license key pasted from an email client:
  * - Strips invisible zero-width / bidi / soft-hyphen characters
- * - Converts non-breaking hyphens, en-dashes, em-dashes, minus signs to ASCII '-'
+ * - Converts typographic dashes to ASCII '-'
  * - Removes optional copied labels ("License key:", "Clé de licence :")
- * - Trims surrounding whitespace, quotes, guillemets, and trailing punctuation
- * - Collapses accidental spaces around hyphens (e.g. "9VN2P - HXQX5" -> "9VN2P-HXQX5")
+ * - Trims surrounding whitespace/quotes, collapses spaces around dashes, and uppercases
  */
 export function normalizeLicenseKey(rawKey: string): string {
   let cleaned = rawKey
@@ -109,16 +109,17 @@ export function normalizeLicenseKey(rawKey: string): string {
     .replace(/^["'«»`“”‘’([{\s]+/, '')
     .replace(/["'«»`“”‘’)\]}.,;\s]+$/, '')
     .replace(/\s*-\s*/g, '-')
-    .trim();
+    .trim()
+    .toUpperCase();
 
   return cleaned;
 }
 
 export function isValidLicenseKeyFormat(rawKey: string): boolean {
   const normalized = normalizeLicenseKey(rawKey);
-  if (normalized.length < 3 || normalized.length > 128) return false;
-  // Allow standard & custom Payhip license key characters; reject whitespace, quotes, HTML, and control chars
-  return /^[A-Za-z0-9._+/=:-]+$/.test(normalized);
+  if (normalized.length < 1 || normalized.length > 256) return false;
+  // Reject control characters and whitespace; let Payhip be the source of truth for key validity
+  return !/[\s\x00-\x1F\x7F]/.test(normalized);
 }
 
 export function checkLicenseVerifyRateLimit(

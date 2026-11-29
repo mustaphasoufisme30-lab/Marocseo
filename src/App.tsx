@@ -363,17 +363,10 @@ export default function App() {
     setPaywallModal({ open: true, reason });
   };
 
-  const handleProActivated = (
-    licenseKey: string,
-    mode: 'payhip' | 'local-test',
-  ) => {
+  const handleProActivated = (licenseKey: string) => {
     setProState((prev) => saveActivatedProLicense(licenseKey, prev));
     setPaywallModal((prev) => ({ ...prev, open: false }));
-    showTemporaryStatus(
-      mode === 'local-test'
-        ? `Version PRO activée avec la clé de test (${licenseKey}) ! Audits illimités débloqués.`
-        : 'Version PRO activée avec succès ! Vos audits MarocSEO Audit sont désormais illimités.',
-    );
+    showTemporaryStatus('Clé valide, accès débloqué');
   };
 
   const runAuditForUrl = async (rawUrl: string) => {

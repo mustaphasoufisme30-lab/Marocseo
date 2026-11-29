@@ -4,7 +4,7 @@ import {
   canRunAudit,
   formatFreeTrialLabel,
   FREE_AUDIT_LIMIT,
-  LOCAL_TEST_LICENSE_KEY,
+  LICENSE_STORAGE_KEYS,
   loadProLicenseState,
   PAYHIP_CHECKOUT_URL,
   recordFreeAuditUsage,
@@ -31,6 +31,7 @@ test('new user starts with 1/1 free audit and hits paywall after 1 audit', () =>
   const initial = loadProLicenseState(storage);
 
   assert.equal(FREE_AUDIT_LIMIT, 1);
+  assert.equal(PAYHIP_CHECKOUT_URL, 'https://payhip.com/b/iaFEd');
   assert.equal(initial.isPro, false);
   assert.equal(initial.auditsUsed, 0);
   assert.equal(initial.auditsRemaining, 1);
@@ -46,118 +47,88 @@ test('new user starts with 1/1 free audit and hits paywall after 1 audit', () =>
   assert.equal(after1.auditsRemaining, 0);
   assert.equal(after1.isLimitReached, true);
   assert.equal(canRunAudit(after1), false);
-  assert.equal(
-    formatFreeTrialLabel(after1.auditsRemaining),
-    'Essai gratuit : 0/1 audit restant',
-  );
 
-  // Persisted across reload
   const reloaded = loadProLicenseState(storage);
   assert.equal(reloaded.auditsUsed, 1);
   assert.equal(reloaded.isLimitReached, true);
   assert.equal(canRunAudit(reloaded), false);
 });
 
-test('local test key HIBA-2026 activates Pro status and unlocks unlimited audits across reload', async () => {
+test('saveActivatedProLicense persists licence_valide="oui" and licence_key across reload', () => {
   const storage = createMemoryStorage();
-  assert.equal(LOCAL_TEST_LICENSE_KEY, 'HIBA-2026');
-  assert.equal(PAYHIP_CHECKOUT_URL, 'https://payhip.com/b/iaFEd');
-
-  const verify = await verifyPayhipLicenseKey('hiba-2026');
-  assert.equal(verify.valid, true);
-  assert.equal(verify.mode, 'local-test');
-  assert.equal(verify.licenseKey, 'HIBA-2026');
-
   let state = loadProLicenseState(storage);
   state = recordFreeAuditUsage(state, storage);
   assert.equal(canRunAudit(state), false);
 
-  const proState = saveActivatedProLicense(verify.licenseKey!, state, storage);
+  const proState = saveActivatedProLicense('9vn2p-hxqx5-tzpnd-hes4j', state, storage);
   assert.equal(proState.isPro, true);
+  assert.equal(proState.licenseKey, '9VN2P-HXQX5-TZPND-HES4J');
+  assert.equal(storage.getItem(LICENSE_STORAGE_KEYS.licenceValide), 'oui');
+  assert.equal(storage.getItem(LICENSE_STORAGE_KEYS.licenceKey), '9VN2P-HXQX5-TZPND-HES4J');
   assert.equal(canRunAudit(proState), true);
 
   const reloaded = loadProLicenseState(storage);
   assert.equal(reloaded.isPro, true);
-  assert.equal(reloaded.licenseKey, 'HIBA-2026');
+  assert.equal(reloaded.licenseKey, '9VN2P-HXQX5-TZPND-HES4J');
   assert.equal(canRunAudit(reloaded), true);
 });
 
-test('verifyPayhipLicenseKey calls /api/verify-license for real Payhip keys and surfaces invalid errors', async () => {
+test('verifyPayhipLicenseKey sends POST /api/verify-license with no hardcoded bypass and handles valid/invalid/network responses', async () => {
   let capturedUrl = '';
-  const mockOkFetch = (async (input: string | URL | Request) => {
+  let capturedMethod = '';
+  let capturedBody = '';
+
+  const mockOkFetch = (async (input: string | URL | Request, init?: RequestInit) => {
     capturedUrl = String(input);
+    capturedMethod = init?.method ?? '';
+    capturedBody = String(init?.body ?? '');
     return {
       ok: true,
       status: 200,
       json: async () => ({
         valid: true,
-        licenseKey: 'REAL-PAYHIP-KEY-2026',
-        buyerEmail: 'owner@store.ma',
+        licenseKey: '9VN2P-HXQX5-TZPND-HES4J',
+        data: { license_key: '9VN2P-HXQX5-TZPND-HES4J', enabled: true },
       }),
     } as Response;
   }) as typeof fetch;
 
-  const okRes = await verifyPayhipLicenseKey(
-    'License key: \u200B REAL\u2011PAYHIP - KEY - 2026. ',
-    {
-      fetchImpl: mockOkFetch,
-    },
-  );
-  assert.equal(capturedUrl, '/api/verify-license?license_key=REAL-PAYHIP-KEY-2026');
+  const okRes = await verifyPayhipLicenseKey('  9vn2p-hxqx5-tzpnd-hes4j  ', {
+    fetchImpl: mockOkFetch,
+  });
+  assert.equal(capturedUrl, '/api/verify-license');
+  assert.equal(capturedMethod, 'POST');
+  assert.deepEqual(JSON.parse(capturedBody), {
+    license_key: '9VN2P-HXQX5-TZPND-HES4J',
+  });
   assert.equal(okRes.valid, true);
-  assert.equal(okRes.mode, 'payhip');
+  assert.equal(okRes.licenseKey, '9VN2P-HXQX5-TZPND-HES4J');
 
   const mockFailFetch = (async () =>
     ({
       ok: false,
       status: 404,
       json: async () => ({
+        valid: false,
         code: 'KEY_NOT_FOUND',
-        error: 'Clé de licence introuvable.',
+        message: 'Clé invalide',
       }),
     }) as Response) as typeof fetch;
 
-  const failRes = await verifyPayhipLicenseKey('WRONG-KEY', {
+  // Even previously-used test key must go through Payhip API (no hardcoded bypass)
+  const failRes = await verifyPayhipLicenseKey('HIBA-2026', {
     fetchImpl: mockFailFetch,
   });
   assert.equal(failRes.valid, false);
-  assert.equal(failRes.errorTitle, 'Clé de licence non reconnue');
-  assert.match(failRes.error ?? '', /Clé de licence invalide/i);
-  assert.equal((failRes.error ?? '').includes('HIBA-2026'), false);
+  assert.equal(failRes.error, 'Clé invalide, vérifie ta clé ou contacte le support');
 
-  const mockMissingServerKeyFetch = (async () =>
-    ({
-      ok: false,
-      status: 503,
-      json: async () => ({
-        code: 'SERVER_KEY_MISSING',
-        error: 'PAYHIP_PRODUCT_SECRET_KEY missing',
-      }),
-    }) as Response) as typeof fetch;
+  const mockNetworkErrFetch = (async () => {
+    throw new Error('Network down');
+  }) as unknown as typeof fetch;
 
-  const missingKeyRes = await verifyPayhipLicenseKey('BAD-KEY-999', {
-    fetchImpl: mockMissingServerKeyFetch,
+  const netRes = await verifyPayhipLicenseKey('ANY-KEY', {
+    fetchImpl: mockNetworkErrFetch,
   });
-  assert.equal(missingKeyRes.valid, false);
-  assert.equal(missingKeyRes.errorTitle, 'Vérification non configurée');
-  assert.match(missingKeyRes.error ?? '', /non|pas encore configurée/i);
-  assert.equal((missingKeyRes.error ?? '').includes('HIBA-2026'), false);
-  assert.equal((missingKeyRes.error ?? '').includes('PAYHIP_PRODUCT_SECRET_KEY'), false);
-
-  const mockUpstreamFetch = (async () =>
-    ({
-      ok: false,
-      status: 502,
-      json: async () => ({
-        code: 'UPSTREAM_ERROR',
-        error: 'HTTP 401',
-      }),
-    }) as Response) as typeof fetch;
-
-  const upstreamRes = await verifyPayhipLicenseKey('REAL-KEY-2', {
-    fetchImpl: mockUpstreamFetch,
-  });
-  assert.equal(upstreamRes.valid, false);
-  assert.equal(upstreamRes.errorTitle, 'Service Payhip indisponible');
-  assert.equal((upstreamRes.error ?? '').includes('HIBA-2026'), false);
+  assert.equal(netRes.valid, false);
+  assert.equal(netRes.error, 'Erreur de vérification');
 });

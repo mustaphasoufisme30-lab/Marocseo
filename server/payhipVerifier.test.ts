@@ -12,24 +12,23 @@ import {
   verifyPayhipLicenseServerSide,
 } from './payhipVerifier';
 
-test('normalizeLicenseKey cleans mobile copy-paste artifacts and isValidLicenseKeyFormat validates cleanly', () => {
-  assert.equal(normalizeLicenseKey('  \u200B9VN2P\u2011HXQX5\u2013TZPND\u00A0-\u00A0HES4J.\uFEFF '), '9VN2P-HXQX5-TZPND-HES4J');
-  assert.equal(normalizeLicenseKey('License key: "AB12C-DE34F-GH56J-KL78M"'), 'AB12C-DE34F-GH56J-KL78M');
+test('normalizeLicenseKey cleans mobile copy-paste artifacts and uppercases keys cleanly', () => {
+  assert.equal(normalizeLicenseKey('  \u200B9vn2p\u2011hxqx5\u2013tzpnd\u00A0-\u00A0hes4j.\uFEFF '), '9VN2P-HXQX5-TZPND-HES4J');
+  assert.equal(normalizeLicenseKey('License key: "ab12c-de34f-gh56j-kl78m"'), 'AB12C-DE34F-GH56J-KL78M');
   assert.equal(normalizeLicenseKey('Clé de licence : « 9VN2P - HXQX5 - TZPND - HES4J »'), '9VN2P-HXQX5-TZPND-HES4J');
-  assert.equal(isValidLicenseKeyFormat('HIBA-2026'), true);
   assert.equal(isValidLicenseKeyFormat('9VN2P\u2011HXQX5\u200B-TZPND-HES4J'), true);
   assert.equal(isValidLicenseKeyFormat(''), false);
-  assert.equal(isValidLicenseKeyFormat('ab'), false);
   assert.equal(isValidLicenseKeyFormat('key with spaces'), false);
   assert.equal(isValidLicenseKeyFormat('key\nheader-inject'), false);
 });
 
-test('resolvePayhipSecretKeys strips surrounding quotes and collects comma-separated product secrets plus PAYHIP_API_KEY', () => {
+test('resolvePayhipSecretKeys prioritizes PAYHIP_PRODUCT_SECRET and strips quotes', () => {
   const keys = resolvePayhipSecretKeys({
-    PAYHIP_PRODUCT_SECRET_KEY: '"prod_sk_first", prod_sk_second',
+    PAYHIP_PRODUCT_SECRET: '"prod_sk_primary"',
+    PAYHIP_PRODUCT_SECRET_KEY: 'prod_sk_legacy',
     PAYHIP_API_KEY: "'payhip_sk_account'",
   });
-  assert.deepEqual(keys, ['prod_sk_first', 'prod_sk_second', 'payhip_sk_account']);
+  assert.deepEqual(keys, ['prod_sk_primary', 'prod_sk_legacy', 'payhip_sk_account']);
 });
 
 test('buildPayhipAttemptPlan chooses v2 product-secret-key for prod_sk_ and v1 payhip-api-key for payhip_sk_', () => {
@@ -179,7 +178,7 @@ test('verifyPayhipLicenseServerSide falls back to v1 payhip-api-key when v2 retu
   assert.equal(res.ok, true);
 });
 
-test('verifyPayhipLicenseServerSide retries uppercase once when lowercase custom key is not found', async () => {
+test('verifyPayhipLicenseServerSide trims and uppercases lowercase key before calling Payhip v2', async () => {
   const seenUrls: string[] = [];
 
   const mockFetch = (async (input: string | URL | Request) => {
@@ -199,12 +198,12 @@ test('verifyPayhipLicenseServerSide retries uppercase once when lowercase custom
   }) as typeof fetch;
 
   const res = await verifyPayhipLicenseServerSide({
-    rawKey: 'second-key-upper',
+    rawKey: '  second-key-upper  ',
     secretKey: 'prod_sk_test',
     fetchImpl: mockFetch,
   });
 
-  assert.equal(seenUrls.length, 2);
+  assert.equal(seenUrls.length, 1);
   assert.equal(res.ok, true);
 });
 
