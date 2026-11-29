@@ -6,7 +6,7 @@
 export const PAYHIP_CHECKOUT_URL = 'https://payhip.com/b/iaFEd';
 
 /** Nombre d'audits complets offerts gratuitement avant le passage en Version Pro */
-export const FREE_AUDIT_LIMIT = 2;
+export const FREE_AUDIT_LIMIT = 1;
 
 /**
  * Clé de test locale configurable pour tester le déblocage Pro immédiatement

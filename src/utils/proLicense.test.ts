@@ -26,39 +26,34 @@ function createMemoryStorage(): StorageLike {
   };
 }
 
-test('new user starts with 2/2 free audits and hits paywall after 2 audits', () => {
+test('new user starts with 1/1 free audit and hits paywall after 1 audit', () => {
   const storage = createMemoryStorage();
   const initial = loadProLicenseState(storage);
 
-  assert.equal(FREE_AUDIT_LIMIT, 2);
+  assert.equal(FREE_AUDIT_LIMIT, 1);
   assert.equal(initial.isPro, false);
   assert.equal(initial.auditsUsed, 0);
-  assert.equal(initial.auditsRemaining, 2);
+  assert.equal(initial.auditsRemaining, 1);
   assert.equal(initial.isLimitReached, false);
   assert.equal(canRunAudit(initial), true);
   assert.equal(
     formatFreeTrialLabel(initial.auditsRemaining),
-    'Essai gratuit : 2/2 audits restants',
+    'Essai gratuit : 1/1 audit restant',
   );
 
   const after1 = recordFreeAuditUsage(initial, storage);
   assert.equal(after1.auditsUsed, 1);
-  assert.equal(after1.auditsRemaining, 1);
-  assert.equal(canRunAudit(after1), true);
+  assert.equal(after1.auditsRemaining, 0);
+  assert.equal(after1.isLimitReached, true);
+  assert.equal(canRunAudit(after1), false);
   assert.equal(
     formatFreeTrialLabel(after1.auditsRemaining),
-    'Essai gratuit : 1/2 audit restant',
+    'Essai gratuit : 0/1 audit restant',
   );
-
-  const after2 = recordFreeAuditUsage(after1, storage);
-  assert.equal(after2.auditsUsed, 2);
-  assert.equal(after2.auditsRemaining, 0);
-  assert.equal(after2.isLimitReached, true);
-  assert.equal(canRunAudit(after2), false);
 
   // Persisted across reload
   const reloaded = loadProLicenseState(storage);
-  assert.equal(reloaded.auditsUsed, 2);
+  assert.equal(reloaded.auditsUsed, 1);
   assert.equal(reloaded.isLimitReached, true);
   assert.equal(canRunAudit(reloaded), false);
 });
@@ -74,7 +69,6 @@ test('local test key HIBA-2026 activates Pro status and unlocks unlimited audits
   assert.equal(verify.licenseKey, 'HIBA-2026');
 
   let state = loadProLicenseState(storage);
-  state = recordFreeAuditUsage(state, storage);
   state = recordFreeAuditUsage(state, storage);
   assert.equal(canRunAudit(state), false);
 

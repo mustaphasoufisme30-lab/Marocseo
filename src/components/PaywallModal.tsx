@@ -127,7 +127,7 @@ export function PaywallModal({
               <Crown className="h-3.5 w-3.5 text-amber-600 shrink-0" aria-hidden="true" />
               <span>
                 {reason === 'limit_reached'
-                  ? `Essai gratuit terminé (${FREE_AUDIT_LIMIT}/${FREE_AUDIT_LIMIT} audits utilisés)`
+                  ? `Essai gratuit terminé (${FREE_AUDIT_LIMIT}/${FREE_AUDIT_LIMIT} ${FREE_AUDIT_LIMIT > 1 ? 'audits utilisés' : 'audit utilisé'})`
                   : `Version Pro · ${auditsRemaining}/${FREE_AUDIT_LIMIT} audit${auditsRemaining > 1 ? 's' : ''} gratuit${auditsRemaining > 1 ? 's' : ''} restant${auditsRemaining > 1 ? 's' : ''}`}
               </span>
             </p>
@@ -140,7 +140,9 @@ export function PaywallModal({
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
               {reason === 'limit_reached'
-                ? 'Vous avez utilisé vos 2 audits gratuits. Activez votre licence Payhip pour continuer vos analyses en illimité.'
+                ? FREE_AUDIT_LIMIT > 1
+                  ? `Vous avez utilisé vos ${FREE_AUDIT_LIMIT} audits gratuits. Activez votre licence Payhip pour continuer vos analyses en illimité.`
+                  : 'Vous avez utilisé votre essai gratuit. Activez votre licence Payhip pour continuer vos analyses en illimité.'
                 : 'Passez à la licence Pro pour auditer vos boutiques marocaines sans limite et exporter tous vos rapports.'}
             </p>
           </div>
