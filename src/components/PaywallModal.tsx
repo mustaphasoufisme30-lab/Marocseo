@@ -95,8 +95,9 @@ export function PaywallModal({
     if (!result.valid || !result.licenseKey) {
       setErrorMessage(
         result.error ??
-          'Clé de licence invalide. Vérifiez la saisie puis réessayez.',
+          'Clé de licence invalide. Vérifiez la clé reçue par e-mail puis réessayez.',
       );
+      inputRef.current?.focus();
       return;
     }
 
@@ -211,7 +212,9 @@ export function PaywallModal({
             <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row">
               <div className="relative flex-1">
                 <KeyRound
-                  className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+                  className={`pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 ${
+                    errorMessage ? 'text-red-500' : 'text-slate-400'
+                  }`}
                   aria-hidden="true"
                 />
                 <input
@@ -227,7 +230,13 @@ export function PaywallModal({
                   autoComplete="off"
                   spellCheck={false}
                   disabled={isVerifying}
-                  className="min-h-11 w-full rounded-lg border border-slate-300 bg-white py-2.5 pr-3.5 pl-10 font-mono text-sm text-slate-950 placeholder:font-sans placeholder:text-xs placeholder:text-slate-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 disabled:bg-slate-50"
+                  aria-invalid={Boolean(errorMessage)}
+                  aria-describedby={errorMessage ? 'payhip-license-error' : undefined}
+                  className={`min-h-11 w-full rounded-lg border py-2.5 pr-3.5 pl-10 font-mono text-sm text-slate-950 placeholder:font-sans placeholder:text-xs placeholder:text-slate-400 focus:outline-none focus:ring-2 disabled:bg-slate-50 ${
+                    errorMessage
+                      ? 'border-red-400 bg-red-50/40 focus:border-red-600 focus:ring-red-600/20'
+                      : 'border-slate-300 bg-white focus:border-emerald-700 focus:ring-emerald-700/20'
+                  }`}
                 />
               </div>
 
@@ -248,13 +257,18 @@ export function PaywallModal({
             </div>
 
             {errorMessage && (
-              <p
+              <div
+                id="payhip-license-error"
                 role="alert"
-                className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-medium text-red-800"
+                aria-live="assertive"
+                className="mt-3 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-xs font-medium text-red-900"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
-                <span>{errorMessage}</span>
-              </p>
+                <div>
+                  <p className="font-semibold text-red-950">Clé de licence non reconnue</p>
+                  <p className="mt-0.5 text-red-800">{errorMessage}</p>
+                </div>
+              </div>
             )}
           </form>
         </div>

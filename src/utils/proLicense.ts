@@ -240,27 +240,31 @@ export async function verifyPayhipLicenseKey(
       };
     }
 
-    if (payload.code === 'SERVER_KEY_MISSING') {
-      const hint = configuredTestKey
-        ? ` Vous pouvez tester immédiatement le déblocage avec la clé de test locale (${configuredTestKey}).`
-        : '';
+    if (payload.code === 'RATE_LIMITED' && payload.error) {
       return {
         valid: false,
-        error: `${payload.error ?? 'Clé API Payhip non configurée sur le serveur.'}${hint}`,
+        error: payload.error,
+      };
+    }
+
+    if (payload.code === 'KEY_DISABLED') {
+      return {
+        valid: false,
+        error:
+          'Clé de licence invalide : cette licence a été désactivée ou révoquée.',
       };
     }
 
     return {
       valid: false,
       error:
-        payload.error ||
-        'Clé de licence invalide ou introuvable sur Payhip. Vérifiez votre e-mail de commande.',
+        'Clé de licence invalide. Vérifiez la clé reçue par e-mail après votre achat sur Payhip puis réessayez.',
     };
   } catch {
     return {
       valid: false,
       error:
-        'Impossible de contacter le serveur de vérification de licence. Vérifiez votre connexion puis réessayez.',
+        'Impossible de vérifier la clé de licence pour le moment. Vérifiez votre connexion puis réessayez.',
     };
   }
 }

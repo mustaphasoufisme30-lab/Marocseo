@@ -118,5 +118,24 @@ test('verifyPayhipLicenseKey calls /api/verify-license for real Payhip keys and 
     fetchImpl: mockFailFetch,
   });
   assert.equal(failRes.valid, false);
-  assert.match(failRes.error ?? '', /introuvable/i);
+  assert.match(failRes.error ?? '', /Clé de licence invalide/i);
+  assert.equal((failRes.error ?? '').includes('HIBA-2026'), false);
+
+  const mockMissingServerKeyFetch = (async () =>
+    ({
+      ok: false,
+      status: 503,
+      json: async () => ({
+        code: 'SERVER_KEY_MISSING',
+        error: 'PAYHIP_PRODUCT_SECRET_KEY missing',
+      }),
+    }) as Response) as typeof fetch;
+
+  const missingKeyRes = await verifyPayhipLicenseKey('BAD-KEY-999', {
+    fetchImpl: mockMissingServerKeyFetch,
+  });
+  assert.equal(missingKeyRes.valid, false);
+  assert.match(missingKeyRes.error ?? '', /Clé de licence invalide/i);
+  assert.equal((missingKeyRes.error ?? '').includes('HIBA-2026'), false);
+  assert.equal((missingKeyRes.error ?? '').includes('PAYHIP_PRODUCT_SECRET_KEY'), false);
 });
