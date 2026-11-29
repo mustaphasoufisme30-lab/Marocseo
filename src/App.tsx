@@ -86,6 +86,7 @@ export default function App() {
   const pdfTimerRef = useRef<number | null>(null);
   const statusTimerRef = useRef<number | null>(null);
   const analyticsRequestSeqRef = useRef<number>(0);
+  const gscAuthAbortRef = useRef<AbortController | null>(null);
 
   // Wipe any legacy API keys/IDs from localStorage, load GIS script, and read server config status
   useEffect(() => {
@@ -102,6 +103,7 @@ export default function App() {
     return () => {
       if (pdfTimerRef.current !== null) window.clearTimeout(pdfTimerRef.current);
       if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
+      gscAuthAbortRef.current?.abort();
     };
   }, []);
 
@@ -177,48 +179,103 @@ export default function App() {
   };
 
   const handleConnectGsc = async () => {
-    let effectiveStatus = serverApiStatus;
-    if (!effectiveStatus.gscServerClientId) {
-      effectiveStatus = await fetchServerApiConfigStatus();
-      setServerApiStatus(effectiveStatus);
+    // Cancel any previous stalled OAuth attempt so re-clicking always starts fresh
+    if (gscAuthAbortRef.current) {
+      gscAuthAbortRef.current.abort();
     }
+    const controller = new AbortController();
+    gscAuthAbortRef.current = controller;
 
-    const authInit = initiateGoogleSearchConsoleAuth(effectiveStatus);
-    if (!authInit.ok) {
-      setGscError(authInit.error);
-      setActiveTab('gsc');
-      resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      return;
+    // Fast synchronous path: if server Client ID and GIS script are already loaded,
+    // call requestGscAccessToken BEFORE any await so browsers preserve the click user gesture.
+    const hasReadyClientId = serverApiStatus.gscServerClientId.trim().length > 0;
+    const hasReadyGis =
+      typeof window !== 'undefined' &&
+      typeof window.google?.accounts?.oauth2?.initTokenClient === 'function';
+
+    let tokenPromise: Promise<{ accessToken: string; expiresIn?: number }>;
+
+    if (hasReadyClientId && hasReadyGis) {
+      setIsConnectingGsc(true);
+      setGscError(null);
+      tokenPromise = requestGscAccessToken(serverApiStatus.gscServerClientId, {
+        signal: controller.signal,
+      });
+    } else {
+      setIsConnectingGsc(true);
+      setGscError(null);
+
+      let effectiveStatus = serverApiStatus;
+      if (!effectiveStatus.gscServerClientId) {
+        effectiveStatus = await fetchServerApiConfigStatus();
+        if (controller.signal.aborted) return;
+        setServerApiStatus(effectiveStatus);
+      }
+
+      const authInit = initiateGoogleSearchConsoleAuth(effectiveStatus);
+      if (!authInit.ok) {
+        setIsConnectingGsc(false);
+        setGscError(authInit.error);
+        setActiveTab('gsc');
+        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+
+      try {
+        await loadGoogleIdentityScript();
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setIsConnectingGsc(false);
+        setGscError(
+          err instanceof Error
+            ? err.message
+            : 'Impossible de charger Google Identity Services.',
+        );
+        setActiveTab('gsc');
+        return;
+      }
+
+      if (controller.signal.aborted) return;
+      tokenPromise = requestGscAccessToken(authInit.clientId, {
+        signal: controller.signal,
+      });
     }
-
-    setIsConnectingGsc(true);
-    setGscError(null);
 
     try {
-      await loadGoogleIdentityScript();
-      const { accessToken } = await requestGscAccessToken(authInit.clientId);
+      const { accessToken } = await tokenPromise;
+      if (controller.signal.aborted) return;
+      gscAuthAbortRef.current = null;
       setGscAccessToken(accessToken);
       setIsConnectingGsc(false);
       setActiveTab('gsc');
       showTemporaryStatus('Google Search Console connectée.');
       await loadVerifiedSitesWithToken(accessToken, report.domain);
     } catch (err) {
+      if (controller.signal.aborted) return;
+      gscAuthAbortRef.current = null;
       setIsConnectingGsc(false);
       const message =
         err instanceof Error
           ? err.message
           : 'Échec de la connexion Google Search Console.';
-      setGscError(message);
-      setActiveTab('gsc');
+      if (message !== 'CANCELLED') {
+        setGscError(message);
+        setActiveTab('gsc');
+      }
     }
   };
 
   const handleDisconnectGsc = () => {
     analyticsRequestSeqRef.current += 1;
+    if (gscAuthAbortRef.current) {
+      gscAuthAbortRef.current.abort();
+      gscAuthAbortRef.current = null;
+    }
     if (gscAccessToken) {
       revokeGscAccessToken(gscAccessToken);
     }
     setGscAccessToken(null);
+    setIsConnectingGsc(false);
     setGscSites([]);
     setSelectedGscSiteUrl('');
     setGscLiveAnalytics(null);

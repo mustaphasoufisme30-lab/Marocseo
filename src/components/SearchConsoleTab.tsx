@@ -456,8 +456,8 @@ export function SearchConsoleTab({
         <button
           type="button"
           onClick={onConnectGsc}
-          disabled={isConnectingGsc}
-          className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-2 self-start rounded-lg bg-emerald-800 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-900 disabled:opacity-70 whitespace-nowrap sm:self-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+          aria-busy={isConnectingGsc}
+          className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-2 self-start rounded-lg bg-emerald-800 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-900 whitespace-nowrap sm:self-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
         >
           {isConnectingGsc ? (
             <>

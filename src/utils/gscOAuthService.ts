@@ -52,6 +52,9 @@ declare global {
 
 let gisLoadPromise: Promise<void> | null = null;
 
+export const GIS_LOAD_TIMEOUT_MS = 10000;
+export const GSC_AUTH_TIMEOUT_MS = 35000;
+
 /**
  * Dynamically injects https://accounts.google.com/gsi/client into document.head
  * once on startup and resolves when google.accounts.oauth2 is ready.
@@ -72,26 +75,51 @@ export function loadGoogleIdentityScript(): Promise<void> {
   }
 
   gisLoadPromise = new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const timeoutId = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      gisLoadPromise = null;
+      reject(
+        new Error(
+          'Délai dépassé lors du chargement de Google Identity Services. Vérifiez votre connexion ou un bloqueur de scripts.',
+        ),
+      );
+    }, GIS_LOAD_TIMEOUT_MS);
+
+    const doneOk = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      resolve();
+    };
+
+    const doneErr = (msg: string) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      gisLoadPromise = null;
+      reject(new Error(msg));
+    };
+
     const existingScript = document.querySelector<HTMLScriptElement>(
       `script[src="${GIS_SCRIPT_SRC}"]`,
     );
 
     if (existingScript) {
       if (window.google?.accounts?.oauth2) {
-        resolve();
+        doneOk();
         return;
       }
-      const onLoad = () => resolve();
-      const onError = () => {
-        gisLoadPromise = null;
-        reject(
-          new Error(
+      existingScript.addEventListener('load', doneOk, { once: true });
+      existingScript.addEventListener(
+        'error',
+        () =>
+          doneErr(
             'Impossible de charger Google Identity Services (https://accounts.google.com/gsi/client).',
           ),
-        );
-      };
-      existingScript.addEventListener('load', onLoad, { once: true });
-      existingScript.addEventListener('error', onError, { once: true });
+        { once: true },
+      );
       return;
     }
 
@@ -99,15 +127,11 @@ export function loadGoogleIdentityScript(): Promise<void> {
     script.src = GIS_SCRIPT_SRC;
     script.async = true;
     script.defer = true;
-    script.onload = () => resolve();
-    script.onerror = () => {
-      gisLoadPromise = null;
-      reject(
-        new Error(
-          'Impossible de charger Google Identity Services (vérifiez votre connexion ou un bloqueur de scripts).',
-        ),
+    script.onload = doneOk;
+    script.onerror = () =>
+      doneErr(
+        'Impossible de charger Google Identity Services (vérifiez votre connexion ou un bloqueur de scripts).',
       );
-    };
     document.head.appendChild(script);
   });
 
@@ -117,11 +141,14 @@ export function loadGoogleIdentityScript(): Promise<void> {
 export interface RequestGscTokenOptions {
   oauth2?: GisOAuth2Namespace;
   prompt?: string;
+  timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 /**
  * Initializes google.accounts.oauth2.initTokenClient with the exact Search Console
- * read-only scope and triggers tokenClient.requestAccessToken().
+ * read-only scope and triggers tokenClient.requestAccessToken() synchronously
+ * so browser popup blockers preserve the user gesture.
  */
 export function requestGscAccessToken(
   clientId: string,
@@ -131,7 +158,7 @@ export function requestGscAccessToken(
   if (!trimmedClientId) {
     return Promise.reject(
       new Error(
-        "ID Client OAuth 2.0 manquant. Veuillez le configurer dans les paramètres API Google.",
+        "ID Client OAuth 2.0 non configuré sur le serveur (GOOGLE_OAUTH_CLIENT_ID).",
       ),
     );
   }
@@ -143,18 +170,79 @@ export function requestGscAccessToken(
   if (!oauth2 || typeof oauth2.initTokenClient !== 'function') {
     return Promise.reject(
       new Error(
-        "La bibliothèque Google Identity Services n'est pas encore prête. Patientez un instant ou rechargez la page.",
+        "La bibliothèque Google Identity Services n'est pas encore prête. Patientez un instant puis cliquez à nouveau.",
       ),
     );
   }
 
   return new Promise((resolve, reject) => {
     let settled = false;
+    let focusGraceTimer: ReturnType<typeof setTimeout> | null = null;
+    const openedAt = Date.now();
+    const timeoutMs = options?.timeoutMs ?? GSC_AUTH_TIMEOUT_MS;
+
+    const cleanup = () => {
+      clearTimeout(overallTimer);
+      if (focusGraceTimer !== null) {
+        clearTimeout(focusGraceTimer);
+        focusGraceTimer = null;
+      }
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('focus', handleWindowFocus);
+      }
+      if (options?.signal) {
+        options.signal.removeEventListener('abort', handleAbort);
+      }
+    };
+
     const finish = (fn: () => void) => {
       if (settled) return;
       settled = true;
+      cleanup();
       fn();
     };
+
+    const handleAbort = () => {
+      finish(() => reject(new Error('CANCELLED')));
+    };
+
+    const handleWindowFocus = () => {
+      // On mobile browsers and iframes, closing the Google popup often skips GIS error_callback.
+      // Give GIS 2.5s after window refocus to deliver the token before resetting cleanly.
+      if (settled || Date.now() - openedAt < 700) return;
+      if (focusGraceTimer !== null) clearTimeout(focusGraceTimer);
+      focusGraceTimer = setTimeout(() => {
+        finish(() =>
+          reject(
+            new Error(
+              'La fenêtre Google a été fermée ou interrompue avant la fin de la connexion. Cliquez sur « Connecter Google Search Console » pour réessayer.',
+            ),
+          ),
+        );
+      }, 2500);
+    };
+
+    const overallTimer = setTimeout(() => {
+      finish(() =>
+        reject(
+          new Error(
+            'La connexion Google Search Console a expiré. Vérifiez que les fenêtres pop-up sont autorisées et que ce domaine est autorisé dans Google Cloud Console, puis réessayez.',
+          ),
+        ),
+      );
+    }, timeoutMs);
+
+    if (options?.signal) {
+      if (options.signal.aborted) {
+        handleAbort();
+        return;
+      }
+      options.signal.addEventListener('abort', handleAbort, { once: true });
+    }
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('focus', handleWindowFocus);
+    }
 
     try {
       const tokenClient = oauth2.initTokenClient({

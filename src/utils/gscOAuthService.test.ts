@@ -40,18 +40,52 @@ test('requestGscAccessToken initializes GIS tokenClient with exact webmasters.re
     },
   };
 
-  const result = await requestGscAccessToken(
+  const promise = requestGscAccessToken(
     '123456-test.apps.googleusercontent.com',
     { oauth2: mockOAuth2 },
   );
 
+  // Must trigger requestAccessToken synchronously to preserve browser user gesture
+  assert.equal(requestCalled, true);
+
+  const result = await promise;
   assert.equal(capturedClientId, '123456-test.apps.googleusercontent.com');
   assert.equal(
     capturedScope,
     'https://www.googleapis.com/auth/webmasters.readonly',
   );
-  assert.equal(requestCalled, true);
   assert.equal(result.accessToken, 'ya29.test_access_token_123');
+});
+
+test('requestGscAccessToken recovers cleanly on timeout or AbortSignal so button never stalls', async () => {
+  const hangingOAuth2: GisOAuth2Namespace = {
+    initTokenClient: () => ({
+      requestAccessToken: () => {
+        // Simulates a browser popup that closed without invoking GIS callbacks
+      },
+    }),
+  };
+
+  await assert.rejects(
+    () =>
+      requestGscAccessToken('123456-test.apps.googleusercontent.com', {
+        oauth2: hangingOAuth2,
+        timeoutMs: 30,
+      }),
+    /expiré/i,
+  );
+
+  const controller = new AbortController();
+  const abortedPromise = requestGscAccessToken(
+    '123456-test.apps.googleusercontent.com',
+    {
+      oauth2: hangingOAuth2,
+      timeoutMs: 5000,
+      signal: controller.signal,
+    },
+  );
+  controller.abort();
+  await assert.rejects(() => abortedPromise, /CANCELLED/);
 });
 
 test('fetchGscVerifiedSites calls GET /webmasters/v3/sites with Bearer token and filters unverified sites', async () => {

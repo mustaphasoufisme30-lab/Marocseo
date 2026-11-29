@@ -1,5 +1,4 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { getServerConfigStatus } from '../server/pageSpeedProxy';
 
 interface VercelResponse extends ServerResponse {
   status?: (code: number) => VercelResponse;
@@ -29,6 +28,13 @@ export default function handler(
     return;
   }
 
-  // Never returns PAGESPEED_API_KEY — only a boolean status and optional public OAuth Client ID.
-  sendJson(res, 200, getServerConfigStatus());
+  const pageSpeedKey = (process.env.PAGESPEED_API_KEY ?? '').trim();
+  const gscClientId = (process.env.GOOGLE_OAUTH_CLIENT_ID ?? '').trim();
+
+  // Never returns PAGESPEED_API_KEY — only a boolean status and the public OAuth Client ID.
+  sendJson(res, 200, {
+    pageSpeedServerConfigured: pageSpeedKey.length > 0,
+    gscServerClientIdConfigured: gscClientId.length > 0,
+    gscServerClientId: gscClientId,
+  });
 }

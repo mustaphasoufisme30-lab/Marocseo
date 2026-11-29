@@ -113,9 +113,14 @@ export function Header({
             <button
               type="button"
               onClick={onConnectGsc}
-              disabled={isConnectingGsc}
+              aria-busy={isConnectingGsc}
               aria-label="Connecter Google Search Console"
-              className="inline-flex min-h-10 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-70 whitespace-nowrap sm:gap-2 sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              title={
+                isConnectingGsc
+                  ? 'Connexion en cours — cliquez pour relancer la fenêtre Google'
+                  : 'Connecter Google Search Console'
+              }
+              className="inline-flex min-h-10 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50 whitespace-nowrap sm:gap-2 sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
             >
               {isConnectingGsc ? (
                 <>
