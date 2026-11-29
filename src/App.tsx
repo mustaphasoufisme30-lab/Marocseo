@@ -5,10 +5,11 @@ import {
   LineChart,
   ShieldCheck,
 } from 'lucide-react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type MouseEvent, useEffect, useRef, useState } from 'react';
 import { AuditSearchSection } from './components/AuditSearchSection';
 import { AuditSkeleton } from './components/AuditSkeleton';
 import { Header } from './components/Header';
+import { LegalPage } from './components/LegalPage';
 import { PageSpeedTab } from './components/PageSpeedTab';
 import { SearchConsoleTab } from './components/SearchConsoleTab';
 import { SeoEcommerceTab } from './components/SeoEcommerceTab';
@@ -43,11 +44,22 @@ import {
   revokeGscAccessToken,
 } from './utils/gscOAuthService';
 import { downloadAuditPdfReport } from './utils/pdfExport';
+import {
+  type AppRoute,
+  getRouteDocumentTitle,
+  resolveAppRoute,
+  ROUTE_PATHS,
+} from './utils/routing';
 import { runMoroccoSeoHtmlAudit } from './utils/seoHtmlAnalyzer';
 
 const DEFAULT_URL = PRESET_STORES[0].url;
 
 export default function App() {
+  const [currentRoute, setCurrentRoute] = useState<AppRoute>(() =>
+    typeof window !== 'undefined'
+      ? resolveAppRoute(window.location.pathname)
+      : 'home',
+  );
   const [inputUrl, setInputUrl] = useState<string>(DEFAULT_URL);
   const [urlError, setUrlError] = useState<string | null>(null);
   const [isAuditing, setIsAuditing] = useState<boolean>(false);
@@ -100,12 +112,46 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const handlePopState = () => {
+      setCurrentRoute(resolveAppRoute(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, []);
+
+  useEffect(() => {
+    document.title = getRouteDocumentTitle(currentRoute);
+  }, [currentRoute]);
+
+  useEffect(() => {
     return () => {
       if (pdfTimerRef.current !== null) window.clearTimeout(pdfTimerRef.current);
       if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
       gscAuthAbortRef.current?.abort();
     };
   }, []);
+
+  const navigateToRoute = (target: AppRoute, options?: { scrollToTop?: boolean }) => {
+    const targetPath = ROUTE_PATHS[target];
+    if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+    setCurrentRoute(target);
+    if (options?.scrollToTop !== false && typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleFooterRouteClick =
+    (target: AppRoute) => (e: MouseEvent<HTMLAnchorElement>) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      navigateToRoute(target);
+    };
 
   const showTemporaryStatus = (message: string) => {
     setApiStatusNotice(message);
@@ -216,8 +262,11 @@ export default function App() {
       if (!authInit.ok) {
         setIsConnectingGsc(false);
         setGscError(authInit.error);
+        navigateToRoute('home', { scrollToTop: false });
         setActiveTab('gsc');
-        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        window.setTimeout(() => {
+          resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 40);
         return;
       }
 
@@ -231,6 +280,7 @@ export default function App() {
             ? err.message
             : 'Impossible de charger Google Identity Services.',
         );
+        navigateToRoute('home', { scrollToTop: false });
         setActiveTab('gsc');
         return;
       }
@@ -247,6 +297,7 @@ export default function App() {
       gscAuthAbortRef.current = null;
       setGscAccessToken(accessToken);
       setIsConnectingGsc(false);
+      navigateToRoute('home', { scrollToTop: false });
       setActiveTab('gsc');
       showTemporaryStatus('Google Search Console connectée.');
       await loadVerifiedSitesWithToken(accessToken, report.domain);
@@ -260,6 +311,7 @@ export default function App() {
           : 'Échec de la connexion Google Search Console.';
       if (message !== 'CANCELLED') {
         setGscError(message);
+        navigateToRoute('home', { scrollToTop: false });
         setActiveTab('gsc');
       }
     }
@@ -416,13 +468,32 @@ export default function App() {
   };
 
   const handleNavigateTab = (tab: AuditTabId) => {
+    const wasAway = currentRoute !== 'home';
+    if (wasAway) {
+      navigateToRoute('home', { scrollToTop: false });
+    }
     setActiveTab(tab);
-    resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.setTimeout(
+      () => {
+        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      },
+      wasAway ? 40 : 0,
+    );
   };
 
   const handleFocusSearch = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    searchInputRef.current?.focus();
+    const wasAway = currentRoute !== 'home';
+    if (wasAway) {
+      navigateToRoute('home');
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    window.setTimeout(
+      () => {
+        searchInputRef.current?.focus();
+      },
+      wasAway ? 40 : 0,
+    );
   };
 
   const handleDownloadPdf = () => {
@@ -468,6 +539,7 @@ export default function App() {
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <Header
+        currentRoute={currentRoute}
         activeTab={activeTab}
         isGscConnected={isGscConnected}
         isConnectingGsc={isConnectingGsc}
@@ -500,6 +572,10 @@ export default function App() {
       )}
 
       <main className="flex-1">
+        {currentRoute === 'privacy' || currentRoute === 'terms' ? (
+          <LegalPage page={currentRoute} onNavigateRoute={navigateToRoute} />
+        ) : (
+          <>
         <AuditSearchSection
           inputUrl={inputUrl}
           errorMessage={urlError}
@@ -667,12 +743,51 @@ export default function App() {
             </div>
           </div>
         </section>
+          </>
+        )}
       </main>
 
       <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
-          <p>MarocSEO Audit · Outil d&apos;audit SEO pour le e-commerce au Maroc</p>
-          <p>Relais serveur sécurisé · Export PDF</p>
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
+          <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center sm:justify-start sm:text-left">
+            <span>MarocSEO Audit</span>
+            <span aria-hidden="true" className="text-slate-300">
+              ·
+            </span>
+            <span className="font-medium text-slate-700">copyright@Mahfoudigital 2026</span>
+          </p>
+          <nav
+            aria-label="Liens légaux"
+            className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5"
+          >
+            <a
+              href="/privacy"
+              onClick={handleFooterRouteClick('privacy')}
+              aria-current={currentRoute === 'privacy' ? 'page' : undefined}
+              className={`transition-colors hover:text-slate-950 hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700 ${
+                currentRoute === 'privacy'
+                  ? 'font-semibold text-slate-950 underline decoration-emerald-700'
+                  : 'text-slate-600'
+              }`}
+            >
+              Politique de confidentialité
+            </a>
+            <span aria-hidden="true" className="text-slate-300">
+              ·
+            </span>
+            <a
+              href="/terms"
+              onClick={handleFooterRouteClick('terms')}
+              aria-current={currentRoute === 'terms' ? 'page' : undefined}
+              className={`transition-colors hover:text-slate-950 hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700 ${
+                currentRoute === 'terms'
+                  ? 'font-semibold text-slate-950 underline decoration-emerald-700'
+                  : 'text-slate-600'
+              }`}
+            >
+              Conditions d&apos;utilisation
+            </a>
+          </nav>
         </div>
       </footer>
     </div>

@@ -1,7 +1,9 @@
 import { CheckCircle2, Link2, Loader2, LogOut } from 'lucide-react';
 import type { AuditTabId } from '../types/audit';
+import type { AppRoute } from '../utils/routing';
 
 interface HeaderProps {
+  currentRoute?: AppRoute;
   activeTab: AuditTabId;
   isGscConnected: boolean;
   isConnectingGsc: boolean;
@@ -12,6 +14,7 @@ interface HeaderProps {
 }
 
 export function Header({
+  currentRoute = 'home',
   activeTab,
   isGscConnected,
   isConnectingGsc,
@@ -20,19 +23,31 @@ export function Header({
   onConnectGsc,
   onDisconnectGsc,
 }: HeaderProps) {
+  const isHome = currentRoute === 'home';
+
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-6 sm:px-6 lg:px-8">
-        {/* Zone 1: Single-line brand wordmark */}
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:h-[72px] sm:gap-6 sm:px-6 lg:px-8">
+        {/* Zone 1: Brand logo */}
         <a
-          href="#top"
+          href="/"
+          aria-label="MarocSEO Audit — Accueil"
           onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+              return;
+            }
             e.preventDefault();
             onFocusSearch();
           }}
-          className="font-display text-[15px] font-bold tracking-tight text-slate-950 whitespace-nowrap shrink-0 sm:text-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700"
+          className="inline-flex items-center shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700"
         >
-          MarocSEO Audit
+          <img
+            src="/assets/aistudio/IMG-20261129-WA1164_244afe73.jpg"
+            alt="MarocSEO Audit"
+            referrerPolicy="no-referrer"
+            draggable={false}
+            className="h-12 w-auto object-contain mix-blend-multiply sm:h-14"
+          />
         </a>
 
         {/* Zone 2: Clean single-line navigation links */}
@@ -51,7 +66,7 @@ export function Header({
             type="button"
             onClick={() => onNavigateTab('seo')}
             className={`cursor-pointer py-1 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700 ${
-              activeTab === 'seo'
+              isHome && activeTab === 'seo'
                 ? 'text-slate-950 underline decoration-emerald-700 decoration-2 underline-offset-8'
                 : 'hover:text-slate-950'
             }`}
@@ -62,7 +77,7 @@ export function Header({
             type="button"
             onClick={() => onNavigateTab('pagespeed')}
             className={`cursor-pointer py-1 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700 ${
-              activeTab === 'pagespeed'
+              isHome && activeTab === 'pagespeed'
                 ? 'text-slate-950 underline decoration-emerald-700 decoration-2 underline-offset-8'
                 : 'hover:text-slate-950'
             }`}
@@ -73,7 +88,7 @@ export function Header({
             type="button"
             onClick={() => onNavigateTab('gsc')}
             className={`cursor-pointer py-1 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700 ${
-              activeTab === 'gsc'
+              isHome && activeTab === 'gsc'
                 ? 'text-slate-950 underline decoration-emerald-700 decoration-2 underline-offset-8'
                 : 'hover:text-slate-950'
             }`}
