@@ -66,7 +66,7 @@ test('new user starts with 2/2 free audits and hits paywall after 2 audits', () 
 test('local test key HIBA-2026 activates Pro status and unlocks unlimited audits across reload', async () => {
   const storage = createMemoryStorage();
   assert.equal(LOCAL_TEST_LICENSE_KEY, 'HIBA-2026');
-  assert.equal(PAYHIP_CHECKOUT_URL, 'https://payhip.com/b/VOTRE_LIEN');
+  assert.equal(PAYHIP_CHECKOUT_URL, 'https://payhip.com/b/iaFEd');
 
   const verify = await verifyPayhipLicenseKey('hiba-2026');
   assert.equal(verify.valid, true);

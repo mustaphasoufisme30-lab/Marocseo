@@ -3,7 +3,7 @@
 // ============================================================================
 
 /** Lien de paiement Payhip (remplacez par l'URL de votre produit Payhip) */
-export const PAYHIP_CHECKOUT_URL = 'https://payhip.com/b/VOTRE_LIEN';
+export const PAYHIP_CHECKOUT_URL = 'https://payhip.com/b/iaFEd';
 
 /** Nombre d'audits complets offerts gratuitement avant le passage en Version Pro */
 export const FREE_AUDIT_LIMIT = 2;
