@@ -86,6 +86,22 @@ test('requestGscAccessToken recovers cleanly on timeout or AbortSignal so button
   );
   controller.abort();
   await assert.rejects(() => abortedPromise, /CANCELLED/);
+
+  const deniedOAuth2: GisOAuth2Namespace = {
+    initTokenClient: (config) => ({
+      requestAccessToken: () => {
+        config.callback({ error: 'access_denied' });
+      },
+    }),
+  };
+
+  await assert.rejects(
+    () =>
+      requestGscAccessToken('123456-test.apps.googleusercontent.com', {
+        oauth2: deniedOAuth2,
+      }),
+    /Utilisateurs test/i,
+  );
 });
 
 test('fetchGscVerifiedSites calls GET /webmasters/v3/sites with Bearer token and filters unverified sites', async () => {

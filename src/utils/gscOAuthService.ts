@@ -250,6 +250,16 @@ export function requestGscAccessToken(
         scope: GSC_OAUTH_SCOPE,
         callback: (response) => {
           if (response.error || !response.access_token) {
+            if (response.error === 'access_denied') {
+              finish(() =>
+                reject(
+                  new Error(
+                    "Accès refusé par Google (Erreur 403 : access_denied). Si votre application OAuth est en mode « Test » sur Google Cloud Console, ajoutez votre adresse Gmail dans « Utilisateurs test » (Audience) ou publiez l'application en production.",
+                  ),
+                ),
+              );
+              return;
+            }
             const detail =
               response.error_description ||
               response.error ||
