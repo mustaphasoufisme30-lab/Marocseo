@@ -35,7 +35,7 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:h-[72px] sm:gap-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:h-[72px] sm:gap-4 sm:px-6 lg:px-8">
         {/* Zone 1: Brand logo */}
         <a
           href="/"
@@ -54,7 +54,7 @@ export function Header({
             alt="MarocSEO Audit"
             referrerPolicy="no-referrer"
             draggable={false}
-            className="h-12 w-auto object-contain mix-blend-multiply sm:h-14"
+            className="h-10 w-auto object-contain mix-blend-multiply sm:h-14"
           />
         </a>
 
@@ -143,9 +143,9 @@ export function Header({
               <button
                 type="button"
                 onClick={onOpenPaywall}
-                className="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-amber-500 px-2.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap sm:px-3.5 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
+                className="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-amber-500 px-2 py-2 text-[11px] font-semibold text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap sm:gap-1.5 sm:px-3.5 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
               >
-                <Crown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <Crown className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 <span>Passer Pro</span>
               </button>
             </div>
@@ -190,21 +190,20 @@ export function Header({
                   ? 'Connexion en cours — cliquez pour relancer la fenêtre Google'
                   : 'Connecter Google Search Console'
               }
-              className="inline-flex min-h-10 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50 whitespace-nowrap sm:gap-2 sm:px-3.5 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              className="inline-flex min-h-10 min-w-0 cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-2 text-[11px] font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50 whitespace-nowrap sm:gap-2 sm:px-3.5 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
             >
               {isConnectingGsc ? (
                 <>
                   <Loader2
-                    className="h-4 w-4 animate-spin text-emerald-700 shrink-0"
+                    className="h-3.5 w-3.5 animate-spin text-emerald-700 shrink-0 sm:h-4 sm:w-4"
                     aria-hidden="true"
                   />
                   <span className="truncate">Connexion…</span>
                 </>
               ) : (
                 <>
-                  <Link2 className="h-4 w-4 text-slate-600 shrink-0" aria-hidden="true" />
-                  <span className="sm:hidden">GSC</span>
-                  <span className="hidden sm:inline lg:hidden">Connecter GSC</span>
+                  <Link2 className="h-3.5 w-3.5 text-slate-600 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
+                  <span className="lg:hidden">Google Search Console</span>
                   <span className="hidden lg:inline">Connecter Google Search Console</span>
                 </>
               )}
