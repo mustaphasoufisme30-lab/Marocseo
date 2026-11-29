@@ -79,9 +79,16 @@ function normalizeHeaderValue(
   return (value ?? '').trim();
 }
 
+function normalizeHostHeader(rawHost: string): string {
+  const lower = rawHost.trim().toLowerCase();
+  if (lower.endsWith(':443')) return lower.slice(0, -4);
+  if (lower.endsWith(':80')) return lower.slice(0, -3);
+  return lower;
+}
+
 /**
  * Blocks cross-site browser requests so third-party websites cannot abuse the
- * owner's server-side PageSpeed Insights API quota.
+ * owner's server-side API quota.
  */
 export function isAllowedSameOriginRequest(
   headers: Record<string, string | string[] | undefined>,
@@ -98,10 +105,9 @@ export function isAllowedSameOriginRequest(
 
   const forwardedHost = normalizeHeaderValue(headers['x-forwarded-host'])
     .split(',')[0]
-    ?.trim()
-    .toLowerCase();
-  const host = normalizeHeaderValue(headers.host).toLowerCase();
-  const expectedHost = forwardedHost || host;
+    ?.trim();
+  const host = normalizeHeaderValue(headers.host);
+  const expectedHost = normalizeHostHeader(forwardedHost || host);
 
   if (!expectedHost) {
     return true;
@@ -109,7 +115,7 @@ export function isAllowedSameOriginRequest(
 
   try {
     const parsedOrigin = new URL(origin);
-    return parsedOrigin.host.toLowerCase() === expectedHost;
+    return normalizeHostHeader(parsedOrigin.host) === expectedHost;
   } catch {
     return false;
   }

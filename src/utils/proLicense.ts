@@ -39,7 +39,34 @@ export interface LicenseVerificationResult {
   licenseKey?: string;
   mode?: 'payhip' | 'local-test';
   buyerEmail?: string;
+  errorTitle?: string;
   error?: string;
+}
+
+/**
+ * Cleans up keys pasted from Payhip confirmation emails (especially on mobile):
+ * strips invisible zero-width chars, converts typographic dashes to '-',
+ * removes copied prefixes ("License key:", "Clé de licence :"), and trims quotes/spaces.
+ */
+export function normalizeLicenseKeyInput(rawKey: string): string {
+  let cleaned = rawKey
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD]/g, '')
+    .replace(/[\u2010\u2011\u2012\u2013\u2014\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-')
+    .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+    .trim();
+
+  cleaned = cleaned.replace(
+    /^(?:license\s*key|cl[ée]\s*(?:de\s*)?licence)\s*[:#-]\s*/i,
+    '',
+  );
+
+  cleaned = cleaned
+    .replace(/^["'«»`“”‘’([{\s]+/, '')
+    .replace(/["'«»`“”‘’)\]}.,;\s]+$/, '')
+    .replace(/\s*-\s*/g, '-')
+    .trim();
+
+  return cleaned;
 }
 
 function getDefaultStorage(): StorageLike | null {
@@ -143,7 +170,7 @@ export function saveActivatedProLicense(
   currentState: ProLicenseState,
   storage?: StorageLike | null,
 ): ProLicenseState {
-  const cleanedKey = licenseKey.trim();
+  const cleanedKey = normalizeLicenseKeyInput(licenseKey);
   const store = storage === undefined ? getDefaultStorage() : storage;
   try {
     store?.setItem(LICENSE_STORAGE_KEYS.proStatus, 'active');
@@ -168,9 +195,10 @@ export function formatFreeTrialLabel(auditsRemaining: number): string {
 
 /**
  * Verifies a user-submitted license key:
- * 1. Checks the configurable local test key (e.g. HIBA-2026) for immediate pre-launch testing.
- * 2. Calls the same-origin server endpoint /api/verify-license, which verifies the key
- *    against GET https://payhip.com/api/v2/license/verify using the server-side PAYHIP_PRODUCT_SECRET_KEY.
+ * 1. Normalizes pasted input (invisible email characters, typographic dashes, spaces).
+ * 2. Checks the configurable local test key for immediate pre-launch testing.
+ * 3. Calls the same-origin server endpoint /api/verify-license, which verifies the key
+ *    against Payhip server-side without exposing secret keys in the browser.
  */
 export async function verifyPayhipLicenseKey(
   rawKey: string,
@@ -179,10 +207,11 @@ export async function verifyPayhipLicenseKey(
     testKey?: string;
   },
 ): Promise<LicenseVerificationResult> {
-  const trimmedKey = rawKey.trim();
-  if (!trimmedKey) {
+  const normalizedKey = normalizeLicenseKeyInput(rawKey);
+  if (!normalizedKey) {
     return {
       valid: false,
+      errorTitle: 'Clé de licence manquante',
       error: 'Veuillez coller votre clé de licence avant de cliquer sur Activer.',
     };
   }
@@ -193,7 +222,7 @@ export async function verifyPayhipLicenseKey(
 
   if (
     configuredTestKey.length > 0 &&
-    trimmedKey.toUpperCase() === configuredTestKey.toUpperCase()
+    normalizedKey.toUpperCase() === configuredTestKey.toUpperCase()
   ) {
     return {
       valid: true,
@@ -208,13 +237,14 @@ export async function verifyPayhipLicenseKey(
   if (!fetcher) {
     return {
       valid: false,
+      errorTitle: 'Erreur de connexion',
       error: 'Client HTTP indisponible pour vérifier votre clé de licence.',
     };
   }
 
   try {
     const res = await fetcher(
-      `/api/verify-license?license_key=${encodeURIComponent(trimmedKey)}`,
+      `/api/verify-license?license_key=${encodeURIComponent(normalizedKey)}`,
       {
         method: 'GET',
         headers: {
@@ -234,7 +264,7 @@ export async function verifyPayhipLicenseKey(
     if (res.ok && payload.valid) {
       return {
         valid: true,
-        licenseKey: payload.licenseKey ?? trimmedKey,
+        licenseKey: payload.licenseKey ?? normalizedKey,
         buyerEmail: payload.buyerEmail,
         mode: 'payhip',
       };
@@ -243,6 +273,7 @@ export async function verifyPayhipLicenseKey(
     if (payload.code === 'RATE_LIMITED' && payload.error) {
       return {
         valid: false,
+        errorTitle: 'Trop de tentatives',
         error: payload.error,
       };
     }
@@ -250,19 +281,58 @@ export async function verifyPayhipLicenseKey(
     if (payload.code === 'KEY_DISABLED') {
       return {
         valid: false,
+        errorTitle: 'Licence désactivée',
         error:
-          'Clé de licence invalide : cette licence a été désactivée ou révoquée.',
+          'Clé de licence invalide : cette licence Payhip a été désactivée ou remboursée.',
+      };
+    }
+
+    if (payload.code === 'INVALID_KEY') {
+      return {
+        valid: false,
+        errorTitle: 'Format de clé invalide',
+        error:
+          'Clé de licence invalide : vérifiez que vous avez collé uniquement la clé reçue par e-mail (sans texte supplémentaire).',
+      };
+    }
+
+    if (payload.code === 'SERVER_KEY_MISSING') {
+      return {
+        valid: false,
+        errorTitle: 'Vérification non configurée',
+        error:
+          'La vérification des licences Payhip n’est pas encore configurée sur ce serveur. Ajoutez votre clé secrète produit côté hébergement puis réessayez.',
+      };
+    }
+
+    if (payload.code === 'UPSTREAM_ERROR') {
+      return {
+        valid: false,
+        errorTitle: 'Service Payhip indisponible',
+        error:
+          'Payhip a refusé ou n’a pas répondu à la vérification. Vérifiez la clé secrète du produit configurée sur le serveur ou réessayez dans un instant.',
+      };
+    }
+
+    if (payload.code === 'FORBIDDEN_ORIGIN') {
+      return {
+        valid: false,
+        errorTitle: 'Requête refusée',
+        error:
+          'La vérification a été refusée par le contrôle d’origine. Rechargez la page puis réessayez.',
       };
     }
 
     return {
       valid: false,
+      errorTitle: 'Clé de licence non reconnue',
       error:
-        'Clé de licence invalide. Vérifiez la clé reçue par e-mail après votre achat sur Payhip puis réessayez.',
+        'Clé de licence invalide ou introuvable pour ce produit Payhip. Vérifiez la clé reçue par e-mail (et assurez-vous qu’elle correspond bien au produit MarocSEO Audit Pro).',
     };
   } catch {
     return {
       valid: false,
+      errorTitle: 'Erreur de connexion',
       error:
         'Impossible de vérifier la clé de licence pour le moment. Vérifiez votre connexion puis réessayez.',
     };

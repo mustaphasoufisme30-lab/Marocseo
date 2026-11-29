@@ -11,6 +11,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import {
   FREE_AUDIT_LIMIT,
   getSafePayhipCheckoutUrl,
+  normalizeLicenseKeyInput,
   PAYHIP_CHECKOUT_URL,
   verifyPayhipLicenseKey,
 } from '../utils/proLicense';
@@ -50,12 +51,14 @@ export function PaywallModal({
 }: PaywallModalProps) {
   const [licenseInput, setLicenseInput] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
+  const [errorTitle, setErrorTitle] = useState('Clé de licence non reconnue');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setErrorMessage(null);
+      setErrorTitle('Clé de licence non reconnue');
     }
   }, [isOpen]);
 
@@ -77,13 +80,18 @@ export function PaywallModal({
 
   const handleSubmitLicense = async (e: FormEvent) => {
     e.preventDefault();
-    const cleaned = licenseInput.trim();
+    const cleaned = normalizeLicenseKeyInput(licenseInput);
     if (!cleaned) {
+      setErrorTitle('Clé de licence manquante');
       setErrorMessage(
         'Veuillez coller votre clé de licence reçue par e-mail avant de valider.',
       );
       inputRef.current?.focus();
       return;
+    }
+
+    if (cleaned !== licenseInput) {
+      setLicenseInput(cleaned);
     }
 
     setIsVerifying(true);
@@ -93,6 +101,7 @@ export function PaywallModal({
     setIsVerifying(false);
 
     if (!result.valid || !result.licenseKey) {
+      setErrorTitle(result.errorTitle ?? 'Clé de licence non reconnue');
       setErrorMessage(
         result.error ??
           'Clé de licence invalide. Vérifiez la clé reçue par e-mail puis réessayez.',
@@ -265,7 +274,7 @@ export function PaywallModal({
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
                 <div>
-                  <p className="font-semibold text-red-950">Clé de licence non reconnue</p>
+                  <p className="font-semibold text-red-950">{errorTitle}</p>
                   <p className="mt-0.5 text-red-800">{errorMessage}</p>
                 </div>
               </div>

@@ -97,9 +97,12 @@ test('verifyPayhipLicenseKey calls /api/verify-license for real Payhip keys and 
     } as Response;
   }) as typeof fetch;
 
-  const okRes = await verifyPayhipLicenseKey('REAL-PAYHIP-KEY-2026', {
-    fetchImpl: mockOkFetch,
-  });
+  const okRes = await verifyPayhipLicenseKey(
+    'License key: \u200B REAL\u2011PAYHIP - KEY - 2026. ',
+    {
+      fetchImpl: mockOkFetch,
+    },
+  );
   assert.equal(capturedUrl, '/api/verify-license?license_key=REAL-PAYHIP-KEY-2026');
   assert.equal(okRes.valid, true);
   assert.equal(okRes.mode, 'payhip');
@@ -118,6 +121,7 @@ test('verifyPayhipLicenseKey calls /api/verify-license for real Payhip keys and 
     fetchImpl: mockFailFetch,
   });
   assert.equal(failRes.valid, false);
+  assert.equal(failRes.errorTitle, 'Clé de licence non reconnue');
   assert.match(failRes.error ?? '', /Clé de licence invalide/i);
   assert.equal((failRes.error ?? '').includes('HIBA-2026'), false);
 
@@ -135,7 +139,25 @@ test('verifyPayhipLicenseKey calls /api/verify-license for real Payhip keys and 
     fetchImpl: mockMissingServerKeyFetch,
   });
   assert.equal(missingKeyRes.valid, false);
-  assert.match(missingKeyRes.error ?? '', /Clé de licence invalide/i);
+  assert.equal(missingKeyRes.errorTitle, 'Vérification non configurée');
+  assert.match(missingKeyRes.error ?? '', /non|pas encore configurée/i);
   assert.equal((missingKeyRes.error ?? '').includes('HIBA-2026'), false);
   assert.equal((missingKeyRes.error ?? '').includes('PAYHIP_PRODUCT_SECRET_KEY'), false);
+
+  const mockUpstreamFetch = (async () =>
+    ({
+      ok: false,
+      status: 502,
+      json: async () => ({
+        code: 'UPSTREAM_ERROR',
+        error: 'HTTP 401',
+      }),
+    }) as Response) as typeof fetch;
+
+  const upstreamRes = await verifyPayhipLicenseKey('REAL-KEY-2', {
+    fetchImpl: mockUpstreamFetch,
+  });
+  assert.equal(upstreamRes.valid, false);
+  assert.equal(upstreamRes.errorTitle, 'Service Payhip indisponible');
+  assert.equal((upstreamRes.error ?? '').includes('HIBA-2026'), false);
 });

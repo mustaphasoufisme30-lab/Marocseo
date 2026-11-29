@@ -35,17 +35,90 @@ export interface PayhipVerifyFailure {
 
 export type PayhipVerifyResult = PayhipVerifySuccess | PayhipVerifyFailure;
 
+function stripSurroundingQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function splitConfiguredSecrets(rawValue: string | undefined): string[] {
+  if (!rawValue) return [];
+  return rawValue
+    .split(/[\n,;]+/)
+    .map((part) => stripSurroundingQuotes(part))
+    .filter((part) => part.length > 0);
+}
+
+/**
+ * Resolves all configured Payhip server keys in priority order:
+ * 1) One or more product secret keys from PAYHIP_PRODUCT_SECRET_KEY (comma/newline separated)
+ * 2) Optional account-level PAYHIP_API_KEY (v1 fallback across all Payhip products)
+ */
+export function resolvePayhipSecretKeys(
+  env: Record<string, string | undefined> = process.env,
+): string[] {
+  const seen = new Set<string>();
+  const keys: string[] = [];
+
+  for (const raw of [
+    ...splitConfiguredSecrets(env.PAYHIP_PRODUCT_SECRET_KEY),
+    ...splitConfiguredSecrets(env.PAYHIP_API_KEY),
+  ]) {
+    if (!seen.has(raw)) {
+      seen.add(raw);
+      keys.push(raw);
+    }
+  }
+
+  return keys;
+}
+
 export function resolvePayhipProductSecretKey(
   env: Record<string, string | undefined> = process.env,
 ): string {
-  return (env.PAYHIP_PRODUCT_SECRET_KEY ?? env.PAYHIP_API_KEY ?? '').trim();
+  return resolvePayhipSecretKeys(env)[0] ?? '';
+}
+
+/**
+ * Normalizes a license key pasted from an email client (especially mobile Gmail):
+ * - Strips invisible zero-width / bidi / soft-hyphen characters
+ * - Converts non-breaking hyphens, en-dashes, em-dashes, minus signs to ASCII '-'
+ * - Removes optional copied labels ("License key:", "Clé de licence :")
+ * - Trims surrounding whitespace, quotes, guillemets, and trailing punctuation
+ * - Collapses accidental spaces around hyphens (e.g. "9VN2P - HXQX5" -> "9VN2P-HXQX5")
+ */
+export function normalizeLicenseKey(rawKey: string): string {
+  let cleaned = rawKey
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD]/g, '')
+    .replace(/[\u2010\u2011\u2012\u2013\u2014\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-')
+    .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+    .trim();
+
+  cleaned = cleaned.replace(
+    /^(?:license\s*key|cl[ée]\s*(?:de\s*)?licence)\s*[:#-]\s*/i,
+    '',
+  );
+
+  cleaned = cleaned
+    .replace(/^["'«»`“”‘’([{\s]+/, '')
+    .replace(/["'«»`“”‘’)\]}.,;\s]+$/, '')
+    .replace(/\s*-\s*/g, '-')
+    .trim();
+
+  return cleaned;
 }
 
 export function isValidLicenseKeyFormat(rawKey: string): boolean {
-  const trimmed = rawKey.trim();
-  if (trimmed.length < 3 || trimmed.length > 128) return false;
-  // Allow alphanumeric, hyphens, underscores, dots, and standard license characters; reject whitespace/control chars
-  return /^[A-Za-z0-9._-]+$/.test(trimmed);
+  const normalized = normalizeLicenseKey(rawKey);
+  if (normalized.length < 3 || normalized.length > 128) return false;
+  // Allow standard & custom Payhip license key characters; reject whitespace, quotes, HTML, and control chars
+  return /^[A-Za-z0-9._+/=:-]+$/.test(normalized);
 }
 
 export function checkLicenseVerifyRateLimit(
@@ -86,13 +159,18 @@ export function resetLicenseVerifyRateLimitForTests(): void {
   licenseRateMap.clear();
 }
 
-function redactSecret(message: string, secretKey: string): string {
-  if (!secretKey) return message;
-  return message.split(secretKey).join('[REDACTÉ]');
+function redactSecrets(message: string, secretKeys: string[]): string {
+  let safe = message;
+  for (const key of secretKeys) {
+    if (key) {
+      safe = safe.split(key).join('[REDACTÉ]');
+    }
+  }
+  return safe;
 }
 
 interface RawPayhipLicenseData {
-  enabled?: boolean;
+  enabled?: boolean | number | string;
   product_link?: string;
   license_key?: string;
   buyer_email?: string;
@@ -128,9 +206,18 @@ export function buildPayhipAttemptPlan(secretKey: string): PayhipAttemptSpec[] {
   ];
 }
 
+function isLicenseDisabledValue(enabled: RawPayhipLicenseData['enabled']): boolean {
+  if (enabled === false || enabled === 0) return true;
+  if (typeof enabled === 'string' && enabled.trim().toLowerCase() === 'false') {
+    return true;
+  }
+  return false;
+}
+
 async function queryPayhipOnce(options: {
-  trimmedKey: string;
+  licenseKey: string;
   secretKey: string;
+  allSecretKeys: string[];
   spec: PayhipAttemptSpec;
   fetcher: typeof fetch;
   timeoutMs: number;
@@ -138,8 +225,9 @@ async function queryPayhipOnce(options: {
   | { kind: 'auth_rejected' }
   | { kind: 'done'; result: PayhipVerifyResult }
 > {
-  const { trimmedKey, secretKey, spec, fetcher, timeoutMs } = options;
-  const url = `${spec.endpoint}?license_key=${encodeURIComponent(trimmedKey)}`;
+  const { licenseKey, secretKey, allSecretKeys, spec, fetcher, timeoutMs } =
+    options;
+  const url = `${spec.endpoint}?license_key=${encodeURIComponent(licenseKey)}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -198,12 +286,13 @@ async function queryPayhipOnce(options: {
           ok: false,
           status: response.status >= 500 ? 502 : response.status,
           code: 'UPSTREAM_ERROR',
-          error: redactSecret(rawErr, secretKey),
+          error: redactSecrets(rawErr, allSecretKeys),
         },
       };
     }
 
-    // Payhip returns an empty body or { data: [] } when the license key does not exist.
+    // Payhip returns an empty body or { data: [] } when the license key does not exist
+    // (or belongs to a different product secret key).
     const data = payload.data;
     if (!data || Array.isArray(data) || typeof data !== 'object') {
       return {
@@ -213,7 +302,7 @@ async function queryPayhipOnce(options: {
           status: 404,
           code: 'KEY_NOT_FOUND',
           error:
-            'Clé de licence introuvable ou invalide. Vérifiez l’e-mail de confirmation Payhip.',
+            'Clé de licence introuvable pour ce produit Payhip. Vérifiez l’e-mail de confirmation.',
         },
       };
     }
@@ -231,7 +320,7 @@ async function queryPayhipOnce(options: {
       };
     }
 
-    if (licenseData.enabled === false) {
+    if (isLicenseDisabledValue(licenseData.enabled)) {
       return {
         kind: 'done',
         result: {
@@ -272,19 +361,96 @@ async function queryPayhipOnce(options: {
   }
 }
 
+async function verifyAgainstConfiguredSecrets(options: {
+  licenseKey: string;
+  secretKeys: string[];
+  fetcher: typeof fetch;
+  timeoutMs: number;
+}): Promise<PayhipVerifyResult> {
+  const { licenseKey, secretKeys, fetcher, timeoutMs } = options;
+  let lastNotFound: PayhipVerifyFailure | null = null;
+  let lastUpstreamError: PayhipVerifyFailure | null = null;
+  let sawAuthRejected = false;
+
+  for (const secretKey of secretKeys) {
+    const plan = buildPayhipAttemptPlan(secretKey);
+
+    for (const spec of plan) {
+      const outcome = await queryPayhipOnce({
+        licenseKey,
+        secretKey,
+        allSecretKeys: secretKeys,
+        spec,
+        fetcher,
+        timeoutMs,
+      });
+
+      if (outcome.kind === 'auth_rejected') {
+        sawAuthRejected = true;
+        continue;
+      }
+
+      const result = outcome.result;
+      if (result.ok) {
+        return result;
+      }
+
+      if (result.code === 'KEY_DISABLED') {
+        return result;
+      }
+
+      if (result.code === 'KEY_NOT_FOUND') {
+        lastNotFound = result;
+        // Stop trying alternate endpoints for the same key if auth succeeded,
+        // then move on to the next configured Payhip product/account key (if any).
+        break;
+      }
+
+      lastUpstreamError = result;
+    }
+  }
+
+  if (lastNotFound) {
+    return lastNotFound;
+  }
+
+  if (lastUpstreamError) {
+    return lastUpstreamError;
+  }
+
+  if (sawAuthRejected) {
+    return {
+      ok: false,
+      status: 502,
+      code: 'UPSTREAM_ERROR',
+      error:
+        'Authentification refusée par Payhip (HTTP 401). Vérifiez la clé secrète Payhip configurée sur le serveur.',
+    };
+  }
+
+  return {
+    ok: false,
+    status: 404,
+    code: 'KEY_NOT_FOUND',
+    error: 'Clé de licence introuvable sur Payhip.',
+  };
+}
+
 /**
  * Verifies a Payhip license key server-side using the official Payhip API v2
  * (header `product-secret-key` on /api/v2/license/verify), with automatic
- * support for legacy API v1 (`payhip-api-key` on /api/v1/license/verify).
+ * support for multiple product secret keys and legacy API v1 (`payhip-api-key`
+ * on /api/v1/license/verify) for account-wide verification.
  */
 export async function verifyPayhipLicenseServerSide(options: {
   rawKey: string;
   secretKey?: string;
+  secretKeys?: string[];
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }): Promise<PayhipVerifyResult> {
-  const trimmedKey = options.rawKey.trim();
-  if (!isValidLicenseKeyFormat(trimmedKey)) {
+  const normalizedKey = normalizeLicenseKey(options.rawKey);
+  if (!isValidLicenseKeyFormat(normalizedKey)) {
     return {
       ok: false,
       status: 400,
@@ -294,12 +460,14 @@ export async function verifyPayhipLicenseServerSide(options: {
     };
   }
 
-  const secretKey =
-    options.secretKey !== undefined
-      ? options.secretKey.trim()
-      : resolvePayhipProductSecretKey();
+  const secretKeys =
+    options.secretKeys !== undefined
+      ? options.secretKeys.flatMap((entry) => splitConfiguredSecrets(entry))
+      : options.secretKey !== undefined
+        ? splitConfiguredSecrets(options.secretKey)
+        : resolvePayhipSecretKeys();
 
-  if (!secretKey) {
+  if (secretKeys.length === 0) {
     return {
       ok: false,
       status: 503,
@@ -311,26 +479,29 @@ export async function verifyPayhipLicenseServerSide(options: {
 
   const fetcher = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? PAYHIP_TIMEOUT_MS;
-  const plan = buildPayhipAttemptPlan(secretKey);
 
-  for (const spec of plan) {
-    const outcome = await queryPayhipOnce({
-      trimmedKey,
-      secretKey,
-      spec,
+  const firstAttempt = await verifyAgainstConfiguredSecrets({
+    licenseKey: normalizedKey,
+    secretKeys,
+    fetcher,
+    timeoutMs,
+  });
+
+  if (firstAttempt.ok || firstAttempt.code !== 'KEY_NOT_FOUND') {
+    return firstAttempt;
+  }
+
+  // If the pasted key contained lowercase characters, retry once in uppercase
+  // in case the Payhip product uses case-sensitive uppercase custom keys.
+  const upperKey = normalizedKey.toUpperCase();
+  if (upperKey !== normalizedKey) {
+    return verifyAgainstConfiguredSecrets({
+      licenseKey: upperKey,
+      secretKeys,
       fetcher,
       timeoutMs,
     });
-    if (outcome.kind === 'done') {
-      return outcome.result;
-    }
   }
 
-  return {
-    ok: false,
-    status: 502,
-    code: 'UPSTREAM_ERROR',
-    error:
-      'Authentification refusée par Payhip (HTTP 401). Vérifiez la valeur de PAYHIP_PRODUCT_SECRET_KEY dans les paramètres serveur.',
-  };
+  return firstAttempt;
 }
