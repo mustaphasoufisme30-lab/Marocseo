@@ -11,6 +11,7 @@ import { AuditSkeleton } from './components/AuditSkeleton';
 import { Header } from './components/Header';
 import { LegalPage } from './components/LegalPage';
 import { PageSpeedTab } from './components/PageSpeedTab';
+import { PaywallModal } from './components/PaywallModal';
 import { SearchConsoleTab } from './components/SearchConsoleTab';
 import { SeoEcommerceTab } from './components/SeoEcommerceTab';
 import type {
@@ -44,6 +45,13 @@ import {
   revokeGscAccessToken,
 } from './utils/gscOAuthService';
 import { downloadAuditPdfReport } from './utils/pdfExport';
+import {
+  canRunAudit,
+  loadProLicenseState,
+  type ProLicenseState,
+  recordFreeAuditUsage,
+  saveActivatedProLicense,
+} from './utils/proLicense';
 import {
   type AppRoute,
   getRouteDocumentTitle,
@@ -92,6 +100,15 @@ export default function App() {
   });
   const [apiStatusNotice, setApiStatusNotice] = useState<string | null>(null);
   const [auditSourceNotice, setAuditSourceNotice] = useState<string | null>(null);
+
+  // Free trial (2 audits) & Payhip Pro license state persisted in localStorage
+  const [proState, setProState] = useState<ProLicenseState>(() =>
+    loadProLicenseState(),
+  );
+  const [paywallModal, setPaywallModal] = useState<{
+    open: boolean;
+    reason: 'limit_reached' | 'upgrade_click';
+  }>({ open: false, reason: 'upgrade_click' });
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const resultsRef = useRef<HTMLElement | null>(null);
@@ -342,11 +359,37 @@ export default function App() {
     void loadAnalyticsForSite(gscAccessToken, siteUrl);
   };
 
+  const handleOpenPaywall = (reason: 'limit_reached' | 'upgrade_click') => {
+    setPaywallModal({ open: true, reason });
+  };
+
+  const handleProActivated = (
+    licenseKey: string,
+    mode: 'payhip' | 'local-test',
+  ) => {
+    setProState((prev) => saveActivatedProLicense(licenseKey, prev));
+    setPaywallModal((prev) => ({ ...prev, open: false }));
+    showTemporaryStatus(
+      mode === 'local-test'
+        ? `Version PRO activée avec la clé de test (${licenseKey}) ! Audits illimités débloqués.`
+        : 'Version PRO activée avec succès ! Vos audits MarocSEO Audit sont désormais illimités.',
+    );
+  };
+
   const runAuditForUrl = async (rawUrl: string) => {
+    if (!canRunAudit(proState)) {
+      handleOpenPaywall('limit_reached');
+      return;
+    }
+
     const validation = validateAndNormalizeUrl(rawUrl);
     if (!validation.valid || !validation.normalizedUrl) {
       setUrlError(validation.error ?? 'URL invalide.');
       return;
+    }
+
+    if (!proState.isPro) {
+      setProState((prev) => recordFreeAuditUsage(prev));
     }
 
     setUrlError(null);
@@ -543,10 +586,17 @@ export default function App() {
         activeTab={activeTab}
         isGscConnected={isGscConnected}
         isConnectingGsc={isConnectingGsc}
+        isPro={proState.isPro}
+        auditsRemaining={proState.auditsRemaining}
         onNavigateTab={handleNavigateTab}
         onFocusSearch={handleFocusSearch}
         onConnectGsc={() => void handleConnectGsc()}
         onDisconnectGsc={handleDisconnectGsc}
+        onOpenPaywall={() =>
+          handleOpenPaywall(
+            proState.isLimitReached ? 'limit_reached' : 'upgrade_click',
+          )
+        }
       />
 
       {apiStatusNotice && (
@@ -790,6 +840,14 @@ export default function App() {
           </nav>
         </div>
       </footer>
+
+      <PaywallModal
+        isOpen={paywallModal.open}
+        reason={paywallModal.reason}
+        auditsRemaining={proState.auditsRemaining}
+        onClose={() => setPaywallModal((prev) => ({ ...prev, open: false }))}
+        onActivated={handleProActivated}
+      />
     </div>
   );
 }

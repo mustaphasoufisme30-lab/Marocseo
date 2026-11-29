@@ -11,6 +11,10 @@ import {
   isAllowedSameOriginRequest,
   proxyPageSpeedRequest,
 } from './server/pageSpeedProxy.ts';
+import {
+  checkLicenseVerifyRateLimit,
+  verifyPayhipLicenseServerSide,
+} from './server/payhipVerifier.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -94,6 +98,54 @@ async function startServer() {
       contents: result.html,
       finalUrl: result.finalUrl,
       status: { http_code: result.status },
+    });
+  });
+
+  app.get('/api/verify-license', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+
+    if (!isAllowedSameOriginRequest(req.headers)) {
+      res.status(403).json({
+        code: 'FORBIDDEN_ORIGIN',
+        error: 'Requête cross-origin refusée par le serveur MarocSEO.',
+      });
+      return;
+    }
+
+    const clientIp = extractClientIp(req.headers, req.socket?.remoteAddress);
+    const rate = checkLicenseVerifyRateLimit(clientIp);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      res.status(429).json({
+        code: 'RATE_LIMITED',
+        error: `Trop de tentatives de vérification. Veuillez réessayer dans ${rate.retryAfterSec} secondes.`,
+      });
+      return;
+    }
+
+    const rawKey =
+      typeof req.query.license_key === 'string' ? req.query.license_key : '';
+    if (!rawKey.trim()) {
+      res.status(400).json({
+        code: 'INVALID_KEY',
+        error: 'Veuillez saisir une clé de licence.',
+      });
+      return;
+    }
+
+    const result = await verifyPayhipLicenseServerSide({ rawKey });
+    if (!result.ok) {
+      res.status(result.status).json({
+        code: result.code,
+        error: result.error,
+      });
+      return;
+    }
+
+    res.status(200).json({
+      valid: true,
+      licenseKey: result.licenseKey,
+      buyerEmail: result.buyerEmail,
     });
   });
 
