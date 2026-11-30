@@ -2,12 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canRunAudit,
-  formatFreeTrialLabel,
-  FREE_AUDIT_LIMIT,
   LICENSE_STORAGE_KEYS,
   loadProLicenseState,
   PAYHIP_CHECKOUT_URL,
-  recordFreeAuditUsage,
   saveActivatedProLicense,
   type StorageLike,
   verifyPayhipLicenseKey,
@@ -26,38 +23,19 @@ function createMemoryStorage(): StorageLike {
   };
 }
 
-test('new user starts with 1/1 free audit and hits paywall after 1 audit', () => {
+test('new user has no free trial and must activate Pro to launch live audits', () => {
   const storage = createMemoryStorage();
   const initial = loadProLicenseState(storage);
 
-  assert.equal(FREE_AUDIT_LIMIT, 1);
   assert.equal(PAYHIP_CHECKOUT_URL, 'https://payhip.com/b/iaFEd');
   assert.equal(initial.isPro, false);
-  assert.equal(initial.auditsUsed, 0);
-  assert.equal(initial.auditsRemaining, 1);
-  assert.equal(initial.isLimitReached, false);
-  assert.equal(canRunAudit(initial), true);
-  assert.equal(
-    formatFreeTrialLabel(initial.auditsRemaining),
-    'Essai gratuit : 1/1 audit restant',
-  );
-
-  const after1 = recordFreeAuditUsage(initial, storage);
-  assert.equal(after1.auditsUsed, 1);
-  assert.equal(after1.auditsRemaining, 0);
-  assert.equal(after1.isLimitReached, true);
-  assert.equal(canRunAudit(after1), false);
-
-  const reloaded = loadProLicenseState(storage);
-  assert.equal(reloaded.auditsUsed, 1);
-  assert.equal(reloaded.isLimitReached, true);
-  assert.equal(canRunAudit(reloaded), false);
+  assert.equal(initial.licenseKey, '');
+  assert.equal(canRunAudit(initial), false);
 });
 
 test('saveActivatedProLicense persists licence_valide="oui" and licence_key across reload', () => {
   const storage = createMemoryStorage();
-  let state = loadProLicenseState(storage);
-  state = recordFreeAuditUsage(state, storage);
+  const state = loadProLicenseState(storage);
   assert.equal(canRunAudit(state), false);
 
   const proState = saveActivatedProLicense('9vn2p-hxqx5-tzpnd-hes4j', state, storage);

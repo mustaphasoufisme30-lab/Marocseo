@@ -86,12 +86,6 @@ export const translations = {
       speed: 'Vitesse',
       searchConsole: 'Search Console',
       switchLanguageAria: 'Changer la langue',
-      freeTrialRemaining: (remaining: number, limit: number) =>
-        remaining <= 0
-          ? `Essai gratuit terminé (0/${limit})`
-          : `Essai gratuit : ${remaining}/${limit} ${limit > 1 ? 'audits restants' : 'audit restant'}`,
-      freeTrialCompact: (remaining: number, limit: number) =>
-        `Essai : ${remaining}/${limit}`,
       versionPro: 'Version PRO',
       upgradePro: 'Passer Pro',
       gscConnected: 'Search Console connectée',
@@ -379,17 +373,13 @@ export const translations = {
       } as Record<string, string>,
     },
     paywall: {
-      limitReachedBadge: (limit: number) =>
-        `Essai gratuit terminé (${limit}/${limit} ${limit > 1 ? 'audits utilisés' : 'audit utilisé'})`,
-      upgradeBadge: (remaining: number, limit: number) =>
-        `Version Pro · ${remaining}/${limit} audit${remaining > 1 ? 's' : ''} gratuit${remaining > 1 ? 's' : ''} restant${remaining > 1 ? 's' : ''}`,
+      proRequiredBadge: 'Version Pro requise',
+      upgradeBadge: 'Version Pro · Accès illimité',
       title: 'Débloquez MarocSEO Audit Pro',
-      descLimitReached: (limit: number) =>
-        limit > 1
-          ? `Vous avez utilisé vos ${limit} audits gratuits. Activez votre licence Payhip pour continuer vos analyses en illimité.`
-          : 'Vous avez utilisé votre essai gratuit. Activez votre licence Payhip pour continuer vos analyses en illimité.',
+      descProRequired:
+        "Vous consultez actuellement l'audit de démonstration de la boutique de test. Passez à la Version Pro pour auditer vos propres boutiques e-commerce en illimité.",
       descUpgrade:
-        'Passez à la licence Pro pour auditer vos boutiques e-commerce sans limite et exporter tous vos rapports.',
+        'Passez à la licence Pro pour auditer vos propres boutiques e-commerce sans limite et exporter tous vos rapports.',
       closeAria: 'Fermer la fenêtre',
       benefitsAria: 'Avantages de la Version Pro',
       benefits: [
@@ -477,12 +467,6 @@ export const translations = {
       speed: 'السرعة',
       searchConsole: 'Search Console',
       switchLanguageAria: 'تغيير اللغة',
-      freeTrialRemaining: (remaining: number, limit: number) =>
-        remaining <= 0
-          ? `انتهت التجربة المجانية (0/${limit})`
-          : `تجربة مجانية: متبقي ${remaining}/${limit} فحص`,
-      freeTrialCompact: (remaining: number, limit: number) =>
-        `تجربة: ${remaining}/${limit}`,
       versionPro: 'نسخة PRO',
       upgradePro: 'الترقية إلى Pro',
       gscConnected: 'Search Console متصل',
@@ -766,17 +750,13 @@ export const translations = {
       } as Record<string, string>,
     },
     paywall: {
-      limitReachedBadge: (limit: number) =>
-        `انتهت التجربة المجانية (${limit}/${limit} فحص مستخدم)`,
-      upgradeBadge: (remaining: number, limit: number) =>
-        `النسخة الاحترافية · متبقي ${remaining}/${limit} فحص مجاني`,
+      proRequiredBadge: 'نسخة Pro مطلوبة',
+      upgradeBadge: 'النسخة الاحترافية · وصول غير محدود',
       title: 'فعّل نسخة MarocSEO Audit Pro',
-      descLimitReached: (limit: number) =>
-        limit > 1
-          ? `لقد استهلكت ${limit} فحوصات مجانية. فعّل مفتاح ترخيص Payhip لمواصلة الفحص بدون حدود.`
-          : 'لقد استهلكت الفحص المجاني المتاح. فعّل مفتاح ترخيص Payhip لمواصلة التحليل بدون حدود.',
+      descProRequired:
+        'أنت تشاهد حالياً فحص المتجر التجريبي. انتقل إلى نسخة Pro لإطلاق فحوصات كاملة على متاجرك الإلكترونية الخاصة بدون حدود.',
       descUpgrade:
-        'انتقل إلى النسخة الاحترافية لفحص متاجرك الإلكترونية بلا حدود وتصدير جميع تقارير PDF.',
+        'انتقل إلى النسخة الاحترافية لفحص متاجرك الإلكترونية الخاصة بلا حدود وتصدير جميع تقارير PDF.',
       closeAria: 'إغلاق النافذة',
       benefitsAria: 'مزايا النسخة الاحترافية',
       benefits: [

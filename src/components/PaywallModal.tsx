@@ -10,7 +10,6 @@ import {
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import {
-  FREE_AUDIT_LIMIT,
   getSafePayhipCheckoutUrl,
   PAYHIP_CHECKOUT_URL,
   verifyPayhipLicenseKey,
@@ -18,8 +17,7 @@ import {
 
 interface PaywallModalProps {
   isOpen: boolean;
-  reason: 'limit_reached' | 'upgrade_click';
-  auditsRemaining: number;
+  reason: 'pro_required' | 'upgrade_click';
   onClose: () => void;
   onActivated: (licenseKey: string) => void;
 }
@@ -27,7 +25,6 @@ interface PaywallModalProps {
 export function PaywallModal({
   isOpen,
   reason,
-  auditsRemaining,
   onClose,
   onActivated,
 }: PaywallModalProps) {
@@ -107,9 +104,9 @@ export function PaywallModal({
             <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
               <Crown className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden="true" />
               <span>
-                {reason === 'limit_reached'
-                  ? t.paywall.limitReachedBadge(FREE_AUDIT_LIMIT)
-                  : t.paywall.upgradeBadge(auditsRemaining, FREE_AUDIT_LIMIT)}
+                {reason === 'pro_required'
+                  ? t.paywall.proRequiredBadge
+                  : t.paywall.upgradeBadge}
               </span>
             </p>
             <h2
@@ -120,8 +117,8 @@ export function PaywallModal({
               {t.paywall.title}
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-              {reason === 'limit_reached'
-                ? t.paywall.descLimitReached(FREE_AUDIT_LIMIT)
+              {reason === 'pro_required'
+                ? t.paywall.descProRequired
                 : t.paywall.descUpgrade}
             </p>
           </div>

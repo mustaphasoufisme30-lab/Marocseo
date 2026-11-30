@@ -55,7 +55,6 @@ import {
   canRunAudit,
   loadProLicenseState,
   type ProLicenseState,
-  recordFreeAuditUsage,
   saveActivatedProLicense,
 } from './utils/proLicense';
 import {
@@ -129,13 +128,13 @@ export default function App() {
   const [apiStatusNotice, setApiStatusNotice] = useState<string | null>(null);
   const [auditSourceNotice, setAuditSourceNotice] = useState<string | null>(null);
 
-  // Free trial & Payhip Pro license state persisted in localStorage
+  // Payhip Pro license state persisted in localStorage
   const [proState, setProState] = useState<ProLicenseState>(() =>
     loadProLicenseState(),
   );
   const [paywallModal, setPaywallModal] = useState<{
     open: boolean;
-    reason: 'limit_reached' | 'upgrade_click';
+    reason: 'pro_required' | 'upgrade_click';
   }>({ open: false, reason: 'upgrade_click' });
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -619,7 +618,7 @@ export default function App() {
     }
   };
 
-  const handleOpenPaywall = (reason: 'limit_reached' | 'upgrade_click') => {
+  const handleOpenPaywall = (reason: 'pro_required' | 'upgrade_click') => {
     setPaywallModal({ open: true, reason });
   };
 
@@ -631,7 +630,7 @@ export default function App() {
 
   const runAuditForUrl = async (rawUrl: string) => {
     if (!canRunAudit(proState)) {
-      handleOpenPaywall('limit_reached');
+      handleOpenPaywall('pro_required');
       return;
     }
 
@@ -639,10 +638,6 @@ export default function App() {
     if (!validation.valid || !validation.normalizedUrl) {
       setUrlError(validation.error ?? 'URL invalide.');
       return;
-    }
-
-    if (!proState.isPro) {
-      setProState((prev) => recordFreeAuditUsage(prev));
     }
 
     setUrlError(null);
@@ -781,6 +776,17 @@ export default function App() {
 
   const handleSelectPreset = (presetUrl: string) => {
     setInputUrl(presetUrl);
+    setUrlError(null);
+    if (!proState.isPro) {
+      const demoReport = generateAuditReport(presetUrl);
+      setReport(demoReport);
+      setSeoScoreHistory(getDomainSeoHistory(demoReport.domain));
+      setAuditSourceNotice(null);
+      window.setTimeout(() => {
+        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 40);
+      return;
+    }
     void runAuditForUrl(presetUrl);
   };
 
@@ -869,16 +875,11 @@ export default function App() {
         isGscConnected={isGscConnected}
         isConnectingGsc={isConnectingGsc}
         isPro={proState.isPro}
-        auditsRemaining={proState.auditsRemaining}
         onNavigateTab={handleNavigateTab}
         onFocusSearch={handleFocusSearch}
         onConnectGsc={() => void handleConnectGsc()}
         onDisconnectGsc={handleDisconnectGsc}
-        onOpenPaywall={() =>
-          handleOpenPaywall(
-            proState.isLimitReached ? 'limit_reached' : 'upgrade_click',
-          )
-        }
+        onOpenPaywall={() => handleOpenPaywall('upgrade_click')}
       />
 
       {apiStatusNotice && (
@@ -1166,7 +1167,6 @@ export default function App() {
       <PaywallModal
         isOpen={paywallModal.open}
         reason={paywallModal.reason}
-        auditsRemaining={proState.auditsRemaining}
         onClose={() => setPaywallModal((prev) => ({ ...prev, open: false }))}
         onActivated={handleProActivated}
       />

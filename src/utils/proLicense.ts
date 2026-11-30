@@ -1,15 +1,11 @@
 // ============================================================================
-// Configuration Payhip & Essai Gratuit — SEO Audit Pro
+// Configuration Payhip & Licence Pro — SEO Audit Pro
 // ============================================================================
 
 /** Lien de paiement Payhip */
 export const PAYHIP_CHECKOUT_URL = 'https://payhip.com/b/iaFEd';
 
-/** Nombre d'audits complets offerts gratuitement avant le passage en Version Pro */
-export const FREE_AUDIT_LIMIT = 1;
-
 export const LICENSE_STORAGE_KEYS = {
-  freeAuditsUsed: 'marocseo_free_audits_used',
   licenceValide: 'licence_valide',
   licenceKey: 'licence_key',
   // Legacy keys kept in sync for existing unlocked sessions
@@ -26,9 +22,6 @@ export interface StorageLike {
 export interface ProLicenseState {
   isPro: boolean;
   licenseKey: string;
-  auditsUsed: number;
-  auditsRemaining: number;
-  isLimitReached: boolean;
 }
 
 export interface LicenseVerificationResult {
@@ -82,9 +75,6 @@ export function loadProLicenseState(storage?: StorageLike | null): ProLicenseSta
     return {
       isPro: false,
       licenseKey: '',
-      auditsUsed: 0,
-      auditsRemaining: FREE_AUDIT_LIMIT,
-      isLimitReached: false,
     };
   }
 
@@ -104,65 +94,25 @@ export function loadProLicenseState(storage?: StorageLike | null): ProLicenseSta
       (legacyPro === 'active' && legacyKey.length > 0);
     const activeKey = savedLicenceKey || legacyKey;
 
-    const parsedUsed = Number.parseInt(
-      store.getItem(LICENSE_STORAGE_KEYS.freeAuditsUsed) ?? '0',
-      10,
-    );
-    const auditsUsed = Number.isFinite(parsedUsed)
-      ? Math.max(0, Math.min(FREE_AUDIT_LIMIT, parsedUsed))
-      : 0;
-    const auditsRemaining = Math.max(0, FREE_AUDIT_LIMIT - auditsUsed);
-
     return {
       isPro,
       licenseKey: isPro ? activeKey : '',
-      auditsUsed,
-      auditsRemaining,
-      isLimitReached: !isPro && auditsRemaining === 0,
     };
   } catch {
     return {
       isPro: false,
       licenseKey: '',
-      auditsUsed: 0,
-      auditsRemaining: FREE_AUDIT_LIMIT,
-      isLimitReached: false,
     };
   }
 }
 
 export function canRunAudit(state: ProLicenseState): boolean {
-  return state.isPro || state.auditsRemaining > 0;
-}
-
-export function recordFreeAuditUsage(
-  currentState: ProLicenseState,
-  storage?: StorageLike | null,
-): ProLicenseState {
-  if (currentState.isPro) {
-    return currentState;
-  }
-
-  const nextUsed = Math.min(FREE_AUDIT_LIMIT, currentState.auditsUsed + 1);
-  const store = storage === undefined ? getDefaultStorage() : storage;
-  try {
-    store?.setItem(LICENSE_STORAGE_KEYS.freeAuditsUsed, String(nextUsed));
-  } catch {
-    // Ignore storage quota errors
-  }
-
-  const auditsRemaining = Math.max(0, FREE_AUDIT_LIMIT - nextUsed);
-  return {
-    ...currentState,
-    auditsUsed: nextUsed,
-    auditsRemaining,
-    isLimitReached: auditsRemaining === 0,
-  };
+  return state.isPro;
 }
 
 export function saveActivatedProLicense(
   licenseKey: string,
-  currentState: ProLicenseState,
+  _currentState?: ProLicenseState,
   storage?: StorageLike | null,
 ): ProLicenseState {
   const cleanedKey = normalizeLicenseKeyInput(licenseKey);
@@ -177,17 +127,9 @@ export function saveActivatedProLicense(
   }
 
   return {
-    ...currentState,
     isPro: true,
     licenseKey: cleanedKey,
-    isLimitReached: false,
   };
-}
-
-export function formatFreeTrialLabel(auditsRemaining: number): string {
-  const safe = Math.max(0, Math.min(FREE_AUDIT_LIMIT, auditsRemaining));
-  const unit = safe > 1 ? 'audits restants' : 'audit restant';
-  return `Essai gratuit : ${safe}/${FREE_AUDIT_LIMIT} ${unit}`;
 }
 
 /**

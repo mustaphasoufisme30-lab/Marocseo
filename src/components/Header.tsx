@@ -1,7 +1,6 @@
 import { CheckCircle2, Crown, Link2, Loader2, LogOut } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import type { AuditTabId } from '../types/audit';
-import { FREE_AUDIT_LIMIT } from '../utils/proLicense';
 import type { AppRoute } from '../utils/routing';
 
 interface HeaderProps {
@@ -10,7 +9,6 @@ interface HeaderProps {
   isGscConnected: boolean;
   isConnectingGsc: boolean;
   isPro: boolean;
-  auditsRemaining: number;
   onNavigateTab: (tab: AuditTabId) => void;
   onFocusSearch: () => void;
   onConnectGsc: () => void;
@@ -72,7 +70,6 @@ export function Header({
   isGscConnected,
   isConnectingGsc,
   isPro,
-  auditsRemaining,
   onNavigateTab,
   onFocusSearch,
   onConnectGsc,
@@ -81,8 +78,6 @@ export function Header({
 }: HeaderProps) {
   const { lang, setLanguage, t } = useLanguage();
   const isHome = currentRoute === 'home';
-  const freeTrialLabel = t.nav.freeTrialRemaining(auditsRemaining, FREE_AUDIT_LIMIT);
-  const freeTrialCompact = t.nav.freeTrialCompact(auditsRemaining, FREE_AUDIT_LIMIT);
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)] backdrop-blur-md">
@@ -212,34 +207,14 @@ export function Header({
               <span>{t.nav.versionPro}</span>
             </span>
           ) : (
-            <div className="flex shrink-0 items-center gap-2">
-              <span
-                data-testid="free-trial-badge"
-                title={freeTrialLabel}
-                className={`hidden text-xs font-medium tabular-nums whitespace-nowrap xl:inline-block ${
-                  auditsRemaining === 0 ? 'text-red-700' : 'text-slate-500'
-                }`}
-              >
-                {freeTrialLabel}
-              </span>
-              <span
-                aria-hidden="true"
-                className={`hidden text-xs font-medium tabular-nums whitespace-nowrap md:inline-block xl:hidden ${
-                  auditsRemaining === 0 ? 'text-red-700' : 'text-slate-500'
-                }`}
-              >
-                {freeTrialCompact}
-              </span>
-
-              <button
-                type="button"
-                onClick={onOpenPaywall}
-                className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-amber-500 px-2 py-1.5 text-[10.5px] font-semibold text-slate-950 shadow-xs shadow-amber-500/20 transition-all duration-150 hover:bg-amber-400 whitespace-nowrap sm:min-h-10 sm:gap-1.5 sm:px-3 sm:py-2 sm:text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500"
-              >
-                <Crown className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                <span>{t.nav.upgradePro}</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={onOpenPaywall}
+              className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-amber-500 px-2 py-1.5 text-[10.5px] font-semibold text-slate-950 shadow-xs shadow-amber-500/20 transition-all duration-150 hover:bg-amber-400 whitespace-nowrap sm:min-h-10 sm:gap-1.5 sm:px-3 sm:py-2 sm:text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500"
+            >
+              <Crown className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+              <span>{t.nav.upgradePro}</span>
+            </button>
           )}
 
           {isGscConnected ? (
@@ -302,19 +277,6 @@ export function Header({
           )}
         </div>
       </div>
-
-      {/* Slim mobile free-trial indicator strip (only shown below md when not Pro) */}
-      {!isPro && (
-        <div
-          className={`flex items-center justify-center border-t px-4 py-1 text-[11px] font-medium tabular-nums md:hidden ${
-            auditsRemaining === 0
-              ? 'border-red-100 bg-red-50/90 text-red-800'
-              : 'border-slate-100 bg-slate-50/90 text-slate-600'
-          }`}
-        >
-          <span>{freeTrialLabel}</span>
-        </div>
-      )}
     </header>
   );
 }
