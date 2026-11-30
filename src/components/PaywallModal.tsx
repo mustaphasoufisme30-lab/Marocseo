@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import {
   FREE_AUDIT_LIMIT,
   getSafePayhipCheckoutUrl,
@@ -23,24 +24,6 @@ interface PaywallModalProps {
   onActivated: (licenseKey: string) => void;
 }
 
-const PRO_BENEFITS = [
-  {
-    title: 'Audits SEO & PageSpeed illimités',
-    description:
-      'Analysez autant de boutiques e-commerce que nécessaire, sans plafond ni blocage.',
-  },
-  {
-    title: 'Rapport PDF complet exportable',
-    description:
-      'Téléchargez des audits structurés prêts à partager avec votre équipe ou vos clients.',
-  },
-  {
-    title: 'Analyse Google Search Console',
-    description:
-      'Connectez vos propriétés vérifiées pour suivre vos clics, impressions, CTR et meilleurs mots-clés sur 28 jours.',
-  },
-];
-
 export function PaywallModal({
   isOpen,
   reason,
@@ -48,18 +31,19 @@ export function PaywallModal({
   onClose,
   onActivated,
 }: PaywallModalProps) {
+  const { lang, t } = useLanguage();
   const [licenseInput, setLicenseInput] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
-  const [errorTitle, setErrorTitle] = useState('Clé invalide');
+  const [errorTitle, setErrorTitle] = useState<string>(t.paywall.invalidTitle);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setErrorMessage(null);
-      setErrorTitle('Clé invalide');
+      setErrorTitle(t.paywall.invalidTitle);
     }
-  }, [isOpen]);
+  }, [isOpen, t.paywall.invalidTitle]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -86,10 +70,13 @@ export function PaywallModal({
     setIsVerifying(false);
 
     if (!result.valid || !result.licenseKey) {
-      setErrorTitle(result.errorTitle ?? 'Clé invalide');
-      setErrorMessage(
-        result.error ?? 'Clé invalide, vérifie ta clé ou contacte le support',
-      );
+      if (lang === 'ar') {
+        setErrorTitle(t.paywall.invalidTitle);
+        setErrorMessage(t.paywall.invalidDefault);
+      } else {
+        setErrorTitle(result.errorTitle ?? t.paywall.invalidTitle);
+        setErrorMessage(result.error ?? t.paywall.invalidDefault);
+      }
       inputRef.current?.focus();
       return;
     }
@@ -112,7 +99,7 @@ export function PaywallModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="paywall-modal-title"
-        className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200/80 bg-white shadow-2xl"
+        className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200/80 bg-white text-start shadow-2xl"
       >
         {/* Modal Header */}
         <div className="flex items-start justify-between gap-4 border-b border-slate-200/70 px-6 pt-6 pb-5">
@@ -121,8 +108,8 @@ export function PaywallModal({
               <Crown className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden="true" />
               <span>
                 {reason === 'limit_reached'
-                  ? `Essai gratuit terminé (${FREE_AUDIT_LIMIT}/${FREE_AUDIT_LIMIT} ${FREE_AUDIT_LIMIT > 1 ? 'audits utilisés' : 'audit utilisé'})`
-                  : `Version Pro · ${auditsRemaining}/${FREE_AUDIT_LIMIT} audit${auditsRemaining > 1 ? 's' : ''} gratuit${auditsRemaining > 1 ? 's' : ''} restant${auditsRemaining > 1 ? 's' : ''}`}
+                  ? t.paywall.limitReachedBadge(FREE_AUDIT_LIMIT)
+                  : t.paywall.upgradeBadge(auditsRemaining, FREE_AUDIT_LIMIT)}
               </span>
             </p>
             <h2
@@ -130,14 +117,12 @@ export function PaywallModal({
               className="mt-1.5 font-display text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl"
               style={{ textWrap: 'balance' }}
             >
-              Débloquez MarocSEO Audit Pro
+              {t.paywall.title}
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
               {reason === 'limit_reached'
-                ? FREE_AUDIT_LIMIT > 1
-                  ? `Vous avez utilisé vos ${FREE_AUDIT_LIMIT} audits gratuits. Activez votre licence Payhip pour continuer vos analyses en illimité.`
-                  : 'Vous avez utilisé votre essai gratuit. Activez votre licence Payhip pour continuer vos analyses en illimité.'
-                : 'Passez à la licence Pro pour auditer vos boutiques e-commerce sans limite et exporter tous vos rapports.'}
+                ? t.paywall.descLimitReached(FREE_AUDIT_LIMIT)
+                : t.paywall.descUpgrade}
             </p>
           </div>
 
@@ -145,7 +130,7 @@ export function PaywallModal({
             type="button"
             onClick={onClose}
             disabled={isVerifying}
-            aria-label="Fermer la fenêtre"
+            aria-label={t.paywall.closeAria}
             className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
           >
             <X className="h-5 w-5" aria-hidden="true" />
@@ -154,8 +139,8 @@ export function PaywallModal({
 
         {/* Benefits List & Payhip CTA */}
         <div className="px-6 py-5">
-          <ul className="space-y-3" aria-label="Avantages de la Version Pro">
-            {PRO_BENEFITS.map((benefit) => (
+          <ul className="space-y-3" aria-label={t.paywall.benefitsAria}>
+            {t.paywall.benefits.map((benefit) => (
               <li key={benefit.title} className="flex items-start gap-3">
                 <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -181,11 +166,11 @@ export function PaywallModal({
               className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-sm shadow-emerald-600/20 transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
             >
               <Crown className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
-              <span>Acheter la licence Pro sur Payhip</span>
+              <span>{t.paywall.buyPayhipButton}</span>
               <ExternalLink className="h-4 w-4 shrink-0 opacity-85" aria-hidden="true" />
             </a>
             <p className="mt-2 text-center text-xs text-slate-500">
-              Paiement sécurisé via Payhip · Clé de licence envoyée instantanément par e-mail
+              {t.paywall.payhipCaption}
             </p>
           </div>
 
@@ -199,11 +184,11 @@ export function PaywallModal({
               htmlFor="payhip-license-key-input"
               className="block text-sm font-semibold text-slate-900"
             >
-              Collez votre clé de licence reçue par e-mail
+              {t.paywall.licenseLabel}
             </label>
 
             <div className="mt-2.5 flex flex-col gap-2.5">
-              <div className="relative w-full">
+              <div dir="ltr" className="relative w-full">
                 <KeyRound
                   className={`pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 ${
                     errorMessage ? 'text-red-500' : 'text-slate-400'
@@ -214,12 +199,13 @@ export function PaywallModal({
                   ref={inputRef}
                   id="payhip-license-key-input"
                   type="text"
+                  dir="ltr"
                   value={licenseInput}
                   onChange={(e) => {
                     setLicenseInput(e.target.value);
                     if (errorMessage) setErrorMessage(null);
                   }}
-                  placeholder="Ex. XXXXX-XXXXX-XXXXX-XXXXX"
+                  placeholder={t.paywall.licensePlaceholder}
                   autoComplete="off"
                   autoCorrect="off"
                   autoCapitalize="characters"
@@ -227,7 +213,7 @@ export function PaywallModal({
                   disabled={isVerifying}
                   aria-invalid={Boolean(errorMessage)}
                   aria-describedby={errorMessage ? 'payhip-license-error' : undefined}
-                  className={`min-h-11 w-full rounded-lg border py-2.5 pr-3.5 pl-10 font-mono text-sm text-slate-950 placeholder:font-sans placeholder:text-xs placeholder:text-slate-400 focus:outline-none focus:ring-2 disabled:bg-slate-50 ${
+                  className={`min-h-11 w-full rounded-lg border py-2.5 pr-3.5 pl-10 text-left font-mono text-sm text-slate-950 placeholder:font-sans placeholder:text-xs placeholder:text-slate-400 focus:outline-none focus:ring-2 disabled:bg-slate-50 ${
                     errorMessage
                       ? 'border-red-400 bg-red-50/40 focus:border-red-600 focus:ring-red-600/20'
                       : 'border-slate-300 bg-white focus:border-emerald-700 focus:ring-emerald-700/20'
@@ -243,10 +229,10 @@ export function PaywallModal({
                 {isVerifying ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
-                    <span>Vérification...</span>
+                    <span>{t.paywall.verifyingButton}</span>
                   </>
                 ) : (
-                  <span>Vérifier / Débloquer</span>
+                  <span>{t.paywall.verifyButton}</span>
                 )}
               </button>
             </div>

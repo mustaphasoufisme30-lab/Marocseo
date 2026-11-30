@@ -128,6 +128,7 @@ export async function fetchServerApiConfigStatus(
       pageSpeedServerConfigured: false,
       gscServerClientIdConfigured: false,
       gscServerClientId: '',
+      gscOAuthCodeFlowConfigured: false,
     };
   }
 
@@ -141,6 +142,7 @@ export async function fetchServerApiConfigStatus(
         pageSpeedServerConfigured: false,
         gscServerClientIdConfigured: false,
         gscServerClientId: '',
+        gscOAuthCodeFlowConfigured: false,
       };
     }
     const data = (await res.json()) as Partial<ServerApiConfigStatus>;
@@ -149,12 +151,14 @@ export async function fetchServerApiConfigStatus(
       gscServerClientIdConfigured: Boolean(data.gscServerClientIdConfigured),
       gscServerClientId:
         typeof data.gscServerClientId === 'string' ? data.gscServerClientId.trim() : '',
+      gscOAuthCodeFlowConfigured: Boolean(data.gscOAuthCodeFlowConfigured),
     };
   } catch {
     return {
       pageSpeedServerConfigured: false,
       gscServerClientIdConfigured: false,
       gscServerClientId: '',
+      gscOAuthCodeFlowConfigured: false,
     };
   }
 }
@@ -476,7 +480,7 @@ export function initiateGoogleSearchConsoleAuth(
       ok: false,
       missingCredential: 'gsc',
       error:
-        "ID Client OAuth 2.0 non configuré sur le serveur. Ajoutez la variable d'environnement GOOGLE_OAUTH_CLIENT_ID (ex. ...apps.googleusercontent.com) sur votre serveur (Vercel ou Secrets) puis redéployez.",
+        "Configuration OAuth Google manquante sur le serveur. Ajoutez GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET et GOOGLE_REDIRECT_URI dans Vercel (Settings > Environment Variables) puis redéployez.",
     };
   }
 

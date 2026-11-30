@@ -14,11 +14,13 @@ import { PageSpeedTab } from './components/PageSpeedTab';
 import { PaywallModal } from './components/PaywallModal';
 import { SearchConsoleTab } from './components/SearchConsoleTab';
 import { SeoEcommerceTab } from './components/SeoEcommerceTab';
+import { useLanguage } from './i18n/LanguageContext';
 import type {
   AuditReport,
   AuditTabId,
   DeviceStrategy,
   GscLiveAnalytics,
+  GscPeriod,
   GscVerifiedSite,
 } from './types/audit';
 import {
@@ -37,9 +39,13 @@ import {
   initiateGoogleSearchConsoleAuth,
 } from './utils/googleApiServices';
 import {
+  disconnectGscServerSession,
   extractDomainFromSiteUrl,
-  fetchGscSearchAnalytics28d,
-  fetchGscVerifiedSites,
+  fetchGscAnalyticsFromServer,
+  fetchGscOAuthUrl,
+  fetchGscServerSession,
+  fetchGscSitesFromServer,
+  GscApiError,
   loadGoogleIdentityScript,
   requestGscAccessToken,
   revokeGscAccessToken,
@@ -54,7 +60,6 @@ import {
 } from './utils/proLicense';
 import {
   type AppRoute,
-  getRouteDocumentTitle,
   resolveAppRoute,
   ROUTE_PATHS,
 } from './utils/routing';
@@ -69,6 +74,7 @@ import {
 const DEFAULT_URL = PRESET_STORES[0].url;
 
 export default function App() {
+  const { t } = useLanguage();
   const [currentRoute, setCurrentRoute] = useState<AppRoute>(() =>
     typeof window !== 'undefined'
       ? resolveAppRoute(window.location.pathname)
@@ -86,31 +92,44 @@ export default function App() {
   const [seoScoreHistory, setSeoScoreHistory] = useState<SeoScoreHistoryEntry[]>(
     () => getDomainSeoHistory(DEFAULT_URL),
   );
-  const [activeTab, setActiveTab] = useState<AuditTabId>('seo');
+  const [activeTab, setActiveTab] = useState<AuditTabId>(() => {
+    if (typeof window === 'undefined') return 'seo';
+    const params = new URLSearchParams(window.location.search);
+    return params.get('gsc_connected') === '1' || params.has('gsc_error')
+      ? 'gsc'
+      : 'seo';
+  });
   const [pdfNotice, setPdfNotice] = useState<string | null>(null);
 
-  // Real client-side Google OAuth 2.0 (GIS) & Search Console state (access_token kept strictly in React memory)
+  // Real Google Search Console OAuth 2.0 state:
+  // - Server-side HttpOnly cookie session (when GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET are set)
+  // - Client-side GIS Bearer token kept strictly in React memory (when only GOOGLE_CLIENT_ID is set)
   const [gscAccessToken, setGscAccessToken] = useState<string | null>(null);
+  const [gscServerSessionActive, setGscServerSessionActive] =
+    useState<boolean>(false);
   const [isConnectingGsc, setIsConnectingGsc] = useState<boolean>(false);
   const [gscSites, setGscSites] = useState<GscVerifiedSite[]>([]);
   const [isLoadingGscSites, setIsLoadingGscSites] = useState<boolean>(false);
   const [selectedGscSiteUrl, setSelectedGscSiteUrl] = useState<string>('');
+  const [gscLivePeriod, setGscLivePeriod] = useState<GscPeriod>('28d');
   const [gscLiveAnalytics, setGscLiveAnalytics] =
     useState<GscLiveAnalytics | null>(null);
   const [isLoadingGscAnalytics, setIsLoadingGscAnalytics] =
     useState<boolean>(false);
   const [gscError, setGscError] = useState<string | null>(null);
+  const [gscNeedsReconnect, setGscNeedsReconnect] = useState<boolean>(false);
 
   // Server-managed API configuration status (no API keys or Client IDs in browser storage)
   const [serverApiStatus, setServerApiStatus] = useState<ServerApiConfigStatus>({
     pageSpeedServerConfigured: false,
     gscServerClientIdConfigured: false,
     gscServerClientId: '',
+    gscOAuthCodeFlowConfigured: false,
   });
   const [apiStatusNotice, setApiStatusNotice] = useState<string | null>(null);
   const [auditSourceNotice, setAuditSourceNotice] = useState<string | null>(null);
 
-  // Free trial (2 audits) & Payhip Pro license state persisted in localStorage
+  // Free trial & Payhip Pro license state persisted in localStorage
   const [proState, setProState] = useState<ProLicenseState>(() =>
     loadProLicenseState(),
   );
@@ -125,16 +144,81 @@ export default function App() {
   const statusTimerRef = useRef<number | null>(null);
   const analyticsRequestSeqRef = useRef<number>(0);
   const gscAuthAbortRef = useRef<AbortController | null>(null);
+  const gscPopupPollRef = useRef<number | null>(null);
+  const initialGscReturnRef = useRef<{
+    returnedConnected: boolean;
+    returnedError: string | null;
+  } | null>(null);
+  const reportDomainRef = useRef<string>(report.domain);
+  reportDomainRef.current = report.domain;
 
-  // Wipe any legacy API keys/IDs from localStorage, load GIS script, and read server config status
+  // Wipe legacy browser keys, load server config + GIS script, and restore any existing HttpOnly GSC session
   useEffect(() => {
+    let active = true;
     purgeLegacyBrowserApiStorage();
     fetchServerApiConfigStatus()
-      .then((status) => setServerApiStatus(status))
+      .then((status) => {
+        if (active) setServerApiStatus(status);
+      })
       .catch(() => {});
     loadGoogleIdentityScript().catch(() => {
       // Handled gracefully with user feedback if user attempts OAuth sign-in
     });
+
+    // Capture URL return params once (StrictMode-safe) for mobile full-page redirect fallback
+    if (initialGscReturnRef.current === null) {
+      const params =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search)
+          : new URLSearchParams();
+      initialGscReturnRef.current = {
+        returnedConnected: params.get('gsc_connected') === '1',
+        returnedError: params.get('gsc_error'),
+      };
+      if (
+        initialGscReturnRef.current.returnedConnected ||
+        initialGscReturnRef.current.returnedError
+      ) {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('gsc_connected');
+        cleanUrl.searchParams.delete('gsc_error');
+        window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search);
+      }
+    }
+
+    const { returnedConnected, returnedError } = initialGscReturnRef.current;
+
+    if (returnedError) {
+      setGscError(returnedError);
+      setGscNeedsReconnect(true);
+      setActiveTab('gsc');
+    }
+
+    fetchGscServerSession()
+      .then((session) => {
+        if (!active) return;
+        if (session.connected) {
+          setGscServerSessionActive(true);
+          if (returnedConnected) {
+            setActiveTab('gsc');
+          }
+          void loadVerifiedSitesWithAuth({
+            accessToken: null,
+            preferredDomain: reportDomainRef.current,
+          });
+        } else if (returnedConnected) {
+          setGscError(
+            "La connexion Google s'est terminée mais la session n'a pas pu être lue. Autorisez les cookies pour ce site et cliquez sur « Reconnecter Google ».",
+          );
+          setGscNeedsReconnect(true);
+          setActiveTab('gsc');
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -148,13 +232,63 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.title = getRouteDocumentTitle(currentRoute);
-  }, [currentRoute]);
+    document.title = t.routeTitles[currentRoute];
+  }, [currentRoute, t]);
+
+  useEffect(() => {
+    const handleOAuthMessage = (event: MessageEvent) => {
+      if (typeof window === 'undefined') return;
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as { type?: string; error?: string } | null;
+      if (!data || typeof data !== 'object') return;
+
+      if (data.type === 'GSC_OAUTH_SUCCESS') {
+        if (gscPopupPollRef.current !== null) {
+          window.clearInterval(gscPopupPollRef.current);
+          gscPopupPollRef.current = null;
+        }
+        setIsConnectingGsc(false);
+        setGscError(null);
+        setGscNeedsReconnect(false);
+        setGscServerSessionActive(true);
+        navigateToRoute('home', { scrollToTop: false });
+        setActiveTab('gsc');
+        window.setTimeout(() => {
+          resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 40);
+        showTemporaryStatus(t.results.gscConnectedNotice);
+        void loadVerifiedSitesWithAuth({
+          accessToken: null,
+          preferredDomain: reportDomainRef.current,
+        });
+      } else if (data.type === 'GSC_OAUTH_ERROR') {
+        if (gscPopupPollRef.current !== null) {
+          window.clearInterval(gscPopupPollRef.current);
+          gscPopupPollRef.current = null;
+        }
+        setIsConnectingGsc(false);
+        setGscError(
+          typeof data.error === 'string' && data.error.trim()
+            ? data.error.trim()
+            : 'Échec de la connexion Google Search Console.',
+        );
+        setGscNeedsReconnect(true);
+        navigateToRoute('home', { scrollToTop: false });
+        setActiveTab('gsc');
+      }
+    };
+
+    window.addEventListener('message', handleOAuthMessage);
+    return () => {
+      window.removeEventListener('message', handleOAuthMessage);
+    };
+  }, [t]);
 
   useEffect(() => {
     return () => {
       if (pdfTimerRef.current !== null) window.clearTimeout(pdfTimerRef.current);
       if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
+      if (gscPopupPollRef.current !== null) window.clearInterval(gscPopupPollRef.current);
       gscAuthAbortRef.current?.abort();
     };
   }, []);
@@ -189,27 +323,39 @@ export default function App() {
     }, 5500);
   };
 
-  const loadAnalyticsForSite = async (accessToken: string, siteUrl: string) => {
-    if (!siteUrl) return;
+  const loadAnalyticsForSite = async (params: {
+    siteUrl: string;
+    accessToken: string | null;
+    period?: GscPeriod;
+  }) => {
+    if (!params.siteUrl) return;
     const reqId = ++analyticsRequestSeqRef.current;
-    setSelectedGscSiteUrl(siteUrl);
+    const effectivePeriod = params.period ?? gscLivePeriod;
+    setSelectedGscSiteUrl(params.siteUrl);
     setIsLoadingGscAnalytics(true);
     setGscError(null);
+    setGscNeedsReconnect(false);
 
     try {
-      const analytics = await fetchGscSearchAnalytics28d(accessToken, siteUrl);
+      const analytics = await fetchGscAnalyticsFromServer({
+        siteUrl: params.siteUrl,
+        period: effectivePeriod,
+        accessToken: params.accessToken,
+      });
       if (reqId !== analyticsRequestSeqRef.current) return;
       setGscLiveAnalytics(analytics);
     } catch (err) {
       if (reqId !== analyticsRequestSeqRef.current) return;
       setGscLiveAnalytics(null);
+      const isGscErr = err instanceof GscApiError;
       const message =
         err instanceof Error
           ? err.message
           : 'Impossible de charger les données Search Console pour cette propriété.';
-      if (/expiré/i.test(message)) {
-        setGscAccessToken(null);
-      }
+      const needsReconnect =
+        (isGscErr && err.needsReconnect) ||
+        /401|403|expiré|scope/i.test(message);
+      setGscNeedsReconnect(needsReconnect);
       setGscError(message);
     } finally {
       if (reqId === analyticsRequestSeqRef.current) {
@@ -218,24 +364,31 @@ export default function App() {
     }
   };
 
-  const loadVerifiedSitesWithToken = async (
-    accessToken: string,
-    preferredDomain: string,
-  ) => {
+  const loadVerifiedSitesWithAuth = async (params: {
+    accessToken: string | null;
+    preferredDomain: string;
+  }) => {
     setIsLoadingGscSites(true);
     setGscError(null);
+    setGscNeedsReconnect(false);
 
     try {
-      const sites = await fetchGscVerifiedSites(accessToken);
+      const sites = await fetchGscSitesFromServer({
+        accessToken: params.accessToken,
+      });
       setGscSites(sites);
       setIsLoadingGscSites(false);
 
       if (sites.length > 0) {
         const matchedSite =
           sites.find(
-            (site) => extractDomainFromSiteUrl(site.siteUrl) === preferredDomain,
+            (site) =>
+              extractDomainFromSiteUrl(site.siteUrl) === params.preferredDomain,
           ) ?? sites[0];
-        await loadAnalyticsForSite(accessToken, matchedSite.siteUrl);
+        await loadAnalyticsForSite({
+          siteUrl: matchedSite.siteUrl,
+          accessToken: params.accessToken,
+        });
       } else {
         setSelectedGscSiteUrl('');
         setGscLiveAnalytics(null);
@@ -245,97 +398,163 @@ export default function App() {
       setGscSites([]);
       setSelectedGscSiteUrl('');
       setGscLiveAnalytics(null);
+      const isGscErr = err instanceof GscApiError;
       const message =
         err instanceof Error
           ? err.message
-          : 'Impossible de récupérer la liste de vos sites vérifiés Search Console.';
-      if (/expiré/i.test(message)) {
-        setGscAccessToken(null);
-      }
+          : 'Impossible de récupérer la liste de vos domaines Search Console.';
+      const needsReconnect =
+        (isGscErr && err.needsReconnect) ||
+        /401|403|expiré|scope/i.test(message);
+      setGscNeedsReconnect(needsReconnect);
       setGscError(message);
     }
   };
 
   const handleConnectGsc = async () => {
-    // Cancel any previous stalled OAuth attempt so re-clicking always starts fresh
     if (gscAuthAbortRef.current) {
       gscAuthAbortRef.current.abort();
     }
+    if (gscPopupPollRef.current !== null) {
+      window.clearInterval(gscPopupPollRef.current);
+      gscPopupPollRef.current = null;
+    }
+
     const controller = new AbortController();
     gscAuthAbortRef.current = controller;
 
-    // Fast synchronous path: if server Client ID and GIS script are already loaded,
-    // call requestGscAccessToken BEFORE any await so browsers preserve the click user gesture.
-    const hasReadyClientId = serverApiStatus.gscServerClientId.trim().length > 0;
-    const hasReadyGis =
-      typeof window !== 'undefined' &&
-      typeof window.google?.accounts?.oauth2?.initTokenClient === 'function';
+    setIsConnectingGsc(true);
+    setGscError(null);
+    setGscNeedsReconnect(false);
+    navigateToRoute('home', { scrollToTop: false });
+    setActiveTab('gsc');
 
-    let tokenPromise: Promise<{ accessToken: string; expiresIn?: number }>;
+    // Refresh server status if not yet loaded
+    let effectiveStatus = serverApiStatus;
+    let preOpenedPopup: Window | null = null;
 
-    if (hasReadyClientId && hasReadyGis) {
-      setIsConnectingGsc(true);
-      setGscError(null);
-      tokenPromise = requestGscAccessToken(serverApiStatus.gscServerClientId, {
-        signal: controller.signal,
-      });
-    } else {
-      setIsConnectingGsc(true);
-      setGscError(null);
+    if (effectiveStatus.gscOAuthCodeFlowConfigured) {
+      preOpenedPopup = window.open(
+        '',
+        'marocseo_gsc_oauth',
+        'width=560,height=680,menubar=no,toolbar=no,location=yes,status=no',
+      );
+    }
 
-      let effectiveStatus = serverApiStatus;
-      if (!effectiveStatus.gscServerClientId) {
-        effectiveStatus = await fetchServerApiConfigStatus();
-        if (controller.signal.aborted) return;
-        setServerApiStatus(effectiveStatus);
-      }
+    if (!effectiveStatus.gscServerClientId && !effectiveStatus.gscOAuthCodeFlowConfigured) {
+      effectiveStatus = await fetchServerApiConfigStatus();
+      if (controller.signal.aborted) return;
+      setServerApiStatus(effectiveStatus);
+    }
 
-      const authInit = initiateGoogleSearchConsoleAuth(effectiveStatus);
-      if (!authInit.ok) {
-        setIsConnectingGsc(false);
-        setGscError(authInit.error);
-        navigateToRoute('home', { scrollToTop: false });
-        setActiveTab('gsc');
-        window.setTimeout(() => {
-          resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 40);
-        return;
-      }
-
+    // Mode 1 (Preferred): Full OAuth 2.0 Authorization Code flow (offline + consent + refresh_token in HttpOnly cookie)
+    if (effectiveStatus.gscOAuthCodeFlowConfigured) {
       try {
-        await loadGoogleIdentityScript();
+        const { url } = await fetchGscOAuthUrl();
+        if (controller.signal.aborted) {
+          if (preOpenedPopup && !preOpenedPopup.closed) preOpenedPopup.close();
+          return;
+        }
+
+        const popup =
+          preOpenedPopup && !preOpenedPopup.closed
+            ? (() => {
+                preOpenedPopup.location.replace(url);
+                return preOpenedPopup;
+              })()
+            : window.open(
+                url,
+                'marocseo_gsc_oauth',
+                'width=560,height=680,menubar=no,toolbar=no,location=yes,status=no',
+              );
+
+        if (!popup || popup.closed) {
+          // If popups are blocked (e.g., strict mobile browser), navigate top window only when not embedded in iframe
+          if (window.self === window.top) {
+            window.location.assign(url);
+            return;
+          }
+          setIsConnectingGsc(false);
+          setGscError(
+            'Le navigateur a bloqué la fenêtre de connexion Google. Autorisez les fenêtres pop-up pour ce site puis cliquez à nouveau sur « Reconnecter Google ».',
+          );
+          setGscNeedsReconnect(true);
+          return;
+        }
+
+        // Poll for manual popup closure without completing OAuth
+        gscPopupPollRef.current = window.setInterval(() => {
+          if (popup.closed) {
+            if (gscPopupPollRef.current !== null) {
+              window.clearInterval(gscPopupPollRef.current);
+              gscPopupPollRef.current = null;
+            }
+            // Check session once after close in case postMessage was blocked
+            fetchGscServerSession()
+              .then((sess) => {
+                if (sess.connected) {
+                  setIsConnectingGsc(false);
+                  setGscServerSessionActive(true);
+                  showTemporaryStatus(t.results.gscConnectedNotice);
+                  void loadVerifiedSitesWithAuth({
+                    accessToken: null,
+                    preferredDomain: reportDomainRef.current,
+                  });
+                } else {
+                  setIsConnectingGsc(false);
+                }
+              })
+              .catch(() => setIsConnectingGsc(false));
+          }
+        }, 600);
+        return;
       } catch (err) {
+        if (preOpenedPopup && !preOpenedPopup.closed) {
+          preOpenedPopup.close();
+        }
         if (controller.signal.aborted) return;
         setIsConnectingGsc(false);
         setGscError(
           err instanceof Error
             ? err.message
-            : 'Impossible de charger Google Identity Services.',
+            : "Impossible d'ouvrir la connexion OAuth Google Search Console.",
         );
-        navigateToRoute('home', { scrollToTop: false });
-        setActiveTab('gsc');
+        setGscNeedsReconnect(true);
         return;
       }
+    }
 
-      if (controller.signal.aborted) return;
-      tokenPromise = requestGscAccessToken(authInit.clientId, {
-        signal: controller.signal,
-      });
+    // Mode 2 (Fallback when only GOOGLE_CLIENT_ID / GOOGLE_OAUTH_CLIENT_ID is set): GIS client-side token with forced consent
+    const authInit = initiateGoogleSearchConsoleAuth(effectiveStatus);
+    if (!authInit.ok) {
+      setIsConnectingGsc(false);
+      setGscError(authInit.error);
+      setGscNeedsReconnect(true);
+      window.setTimeout(() => {
+        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 40);
+      return;
     }
 
     try {
-      const { accessToken } = await tokenPromise;
+      await loadGoogleIdentityScript();
+      if (controller.signal.aborted) return;
+      const { accessToken } = await requestGscAccessToken(authInit.clientId, {
+        prompt: 'consent',
+        signal: controller.signal,
+      });
       if (controller.signal.aborted) return;
       gscAuthAbortRef.current = null;
       setGscAccessToken(accessToken);
       setIsConnectingGsc(false);
-      navigateToRoute('home', { scrollToTop: false });
-      setActiveTab('gsc');
       window.setTimeout(() => {
         resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 40);
-      showTemporaryStatus('Google Search Console connectée.');
-      await loadVerifiedSitesWithToken(accessToken, report.domain);
+      showTemporaryStatus(t.results.gscConnectedNotice);
+      await loadVerifiedSitesWithAuth({
+        accessToken,
+        preferredDomain: report.domain,
+      });
     } catch (err) {
       if (controller.signal.aborted) return;
       gscAuthAbortRef.current = null;
@@ -346,8 +565,7 @@ export default function App() {
           : 'Échec de la connexion Google Search Console.';
       if (message !== 'CANCELLED') {
         setGscError(message);
-        navigateToRoute('home', { scrollToTop: false });
-        setActiveTab('gsc');
+        setGscNeedsReconnect(true);
         window.setTimeout(() => {
           resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }, 40);
@@ -361,10 +579,16 @@ export default function App() {
       gscAuthAbortRef.current.abort();
       gscAuthAbortRef.current = null;
     }
+    if (gscPopupPollRef.current !== null) {
+      window.clearInterval(gscPopupPollRef.current);
+      gscPopupPollRef.current = null;
+    }
     if (gscAccessToken) {
       revokeGscAccessToken(gscAccessToken);
     }
+    void disconnectGscServerSession();
     setGscAccessToken(null);
+    setGscServerSessionActive(false);
     setIsConnectingGsc(false);
     setGscSites([]);
     setSelectedGscSiteUrl('');
@@ -372,12 +596,27 @@ export default function App() {
     setIsLoadingGscSites(false);
     setIsLoadingGscAnalytics(false);
     setGscError(null);
-    showTemporaryStatus('Google Search Console déconnectée.');
+    setGscNeedsReconnect(false);
+    showTemporaryStatus(t.results.gscDisconnectedNotice);
   };
 
   const handleSelectGscSite = (siteUrl: string) => {
-    if (!gscAccessToken || !siteUrl) return;
-    void loadAnalyticsForSite(gscAccessToken, siteUrl);
+    if ((!gscAccessToken && !gscServerSessionActive) || !siteUrl) return;
+    void loadAnalyticsForSite({
+      siteUrl,
+      accessToken: gscAccessToken,
+    });
+  };
+
+  const handleChangeGscLivePeriod = (nextPeriod: GscPeriod) => {
+    setGscLivePeriod(nextPeriod);
+    if ((gscAccessToken || gscServerSessionActive) && selectedGscSiteUrl) {
+      void loadAnalyticsForSite({
+        siteUrl: selectedGscSiteUrl,
+        accessToken: gscAccessToken,
+        period: nextPeriod,
+      });
+    }
   };
 
   const handleOpenPaywall = (reason: 'limit_reached' | 'upgrade_click') => {
@@ -387,7 +626,7 @@ export default function App() {
   const handleProActivated = (licenseKey: string) => {
     setProState((prev) => saveActivatedProLicense(licenseKey, prev));
     setPaywallModal((prev) => ({ ...prev, open: false }));
-    showTemporaryStatus('Clé valide, accès débloqué');
+    showTemporaryStatus(t.results.proUnlockedNotice);
   };
 
   const runAuditForUrl = async (rawUrl: string) => {
@@ -576,7 +815,7 @@ export default function App() {
 
   const handleDownloadPdf = () => {
     const fileName = downloadAuditPdfReport(report, null, gscLiveAnalytics);
-    setPdfNotice(`Rapport téléchargé : ${fileName}`);
+    setPdfNotice(t.results.pdfDownloaded(fileName));
     if (pdfTimerRef.current !== null) {
       window.clearTimeout(pdfTimerRef.current);
     }
@@ -585,31 +824,39 @@ export default function App() {
     }, 5000);
   };
 
-  const isGscConnected = gscAccessToken !== null;
+  const isGscConnected = gscServerSessionActive || gscAccessToken !== null;
 
   const tabs: Array<{
     id: AuditTabId;
     label: string;
     metricSummary: string;
+    isNumericMetric: boolean;
     Icon: typeof ShieldCheck;
   }> = [
     {
       id: 'seo',
-      label: 'Score SEO E-commerce',
+      label: t.results.tabSeo,
       metricSummary:
-        report.seoCrawlStatus === 'blocked' ? 'Bloqué' : `${report.seoScore}/100`,
+        report.seoCrawlStatus === 'blocked'
+          ? t.results.badgeBlocked
+          : `${report.seoScore}/100`,
+      isNumericMetric: report.seoCrawlStatus !== 'blocked',
       Icon: ShieldCheck,
     },
     {
       id: 'pagespeed',
-      label: 'Vitesse (PageSpeed)',
+      label: t.results.tabSpeed,
       metricSummary: `${report.pageSpeed.mobile.performanceScore}/100`,
+      isNumericMetric: true,
       Icon: Gauge,
     },
     {
       id: 'gsc',
-      label: 'Données Search Console',
-      metricSummary: isGscConnected ? 'Connectée' : 'Aperçu',
+      label: t.results.tabGsc,
+      metricSummary: isGscConnected
+        ? t.results.badgeConnected
+        : t.results.badgePreview,
+      isNumericMetric: false,
       Icon: LineChart,
     },
   ];
@@ -650,7 +897,7 @@ export default function App() {
               onClick={() => setApiStatusNotice(null)}
               className="cursor-pointer text-xs font-semibold text-emerald-800 underline underline-offset-4 hover:text-emerald-950"
             >
-              Fermer
+              {t.results.closeNotice}
             </button>
           </div>
         </div>
@@ -691,7 +938,9 @@ export default function App() {
                 {report.storeName}
               </h2>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
-                <span className="font-mono font-medium text-slate-800">{report.url}</span>
+                <span dir="ltr" className="inline-block font-mono font-medium text-slate-800">
+                  {report.url}
+                </span>
                 <span aria-hidden="true" className="text-slate-300">
                   ·
                 </span>
@@ -699,7 +948,12 @@ export default function App() {
                 <span aria-hidden="true" className="text-slate-300">
                   ·
                 </span>
-                <span className="tabular-nums">Audité le {report.auditedAtLabel}</span>
+                <span className="tabular-nums">
+                  {t.results.auditedOn}{' '}
+                  <span dir="ltr" className="inline-block">
+                    {report.auditedAtLabel}
+                  </span>
+                </span>
               </div>
               {auditSourceNotice && (
                 <p className="mt-1.5 text-xs text-slate-500">{auditSourceNotice}</p>
@@ -714,7 +968,7 @@ export default function App() {
                 className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-slate-800 active:scale-[0.99] disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
               >
                 <FileDown className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Télécharger le rapport PDF</span>
+                <span>{t.results.downloadPdf}</span>
               </button>
               {pdfNotice && (
                 <p
@@ -733,7 +987,7 @@ export default function App() {
           <div className="mt-6">
             <div
               role="tablist"
-              aria-label="Sections des résultats de l'audit"
+              aria-label={t.results.tabsAria}
               className="flex items-center gap-1 overflow-x-auto border-b border-slate-200/80"
             >
               {tabs.map((tab) => {
@@ -765,7 +1019,10 @@ export default function App() {
                     />
                     <span>{tab.label}</span>
                     <span
-                      className={`font-mono text-xs tabular-nums transition-colors ${
+                      dir={tab.isNumericMetric ? 'ltr' : undefined}
+                      className={`text-xs tabular-nums transition-colors ${
+                        tab.isNumericMetric ? 'font-mono' : ''
+                      } ${
                         isSelected ? 'font-semibold text-emerald-700' : 'text-slate-400'
                       }`}
                     >
@@ -814,20 +1071,33 @@ export default function App() {
                       gscSites={gscSites}
                       isLoadingSites={isLoadingGscSites}
                       selectedSiteUrl={selectedGscSiteUrl}
+                      livePeriod={gscLivePeriod}
                       liveAnalytics={gscLiveAnalytics}
                       isLoadingAnalytics={isLoadingGscAnalytics}
                       gscError={gscError}
+                      gscNeedsReconnect={gscNeedsReconnect}
                       onConnectGsc={() => void handleConnectGsc()}
+                      onReconnectGsc={() => void handleConnectGsc()}
                       onDisconnectGsc={handleDisconnectGsc}
                       onSelectSite={handleSelectGscSite}
+                      onChangeLivePeriod={handleChangeGscLivePeriod}
                       onRetrySites={() => {
-                        if (gscAccessToken) {
-                          void loadVerifiedSitesWithToken(gscAccessToken, report.domain);
+                        if (gscServerSessionActive || gscAccessToken) {
+                          void loadVerifiedSitesWithAuth({
+                            accessToken: gscAccessToken,
+                            preferredDomain: report.domain,
+                          });
                         }
                       }}
                       onRetryAnalytics={() => {
-                        if (gscAccessToken && selectedGscSiteUrl) {
-                          void loadAnalyticsForSite(gscAccessToken, selectedGscSiteUrl);
+                        if (
+                          (gscServerSessionActive || gscAccessToken) &&
+                          selectedGscSiteUrl
+                        ) {
+                          void loadAnalyticsForSite({
+                            siteUrl: selectedGscSiteUrl,
+                            accessToken: gscAccessToken,
+                          });
                         }
                       }}
                     />
@@ -843,19 +1113,23 @@ export default function App() {
 
       <footer className="border-t border-slate-200/80 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
-          <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center sm:justify-start sm:text-left">
-            <span className="font-semibold text-slate-800">MarocSEO Audit</span>
+          <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center sm:justify-start sm:text-start">
+            <span dir="ltr" className="inline-block font-semibold text-slate-800">
+              {t.footer.brand}
+            </span>
             <span aria-hidden="true" className="text-slate-300">
               ·
             </span>
-            <span>Conçu pour les e-commerçants au Maroc</span>
+            <span>{t.footer.madeFor}</span>
             <span aria-hidden="true" className="text-slate-300">
               ·
             </span>
-            <span className="text-slate-500">copyright@Mahfoudigital 2026</span>
+            <span dir="ltr" className="inline-block text-slate-500">
+              {t.footer.copyright}
+            </span>
           </p>
           <nav
-            aria-label="Liens légaux"
+            aria-label={t.footer.legalAria}
             className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5"
           >
             <a
@@ -868,7 +1142,7 @@ export default function App() {
                   : 'text-slate-600'
               }`}
             >
-              Politique de confidentialité
+              {t.footer.privacy}
             </a>
             <span aria-hidden="true" className="text-slate-300">
               ·
@@ -883,7 +1157,7 @@ export default function App() {
                   : 'text-slate-600'
               }`}
             >
-              Conditions d&apos;utilisation
+              {t.footer.terms}
             </a>
           </nav>
         </div>

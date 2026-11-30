@@ -3,6 +3,9 @@
     "api/pagespeed.ts": {
       "maxDuration": 60
     },
+    "api/gsc/*.ts": {
+      "maxDuration": 30
+    },
     "api/*.ts": {
       "maxDuration": 30
     }

@@ -12,6 +12,27 @@ import {
   proxyPageSpeedRequest,
 } from './server/pageSpeedProxy.ts';
 import {
+  buildClearOAuthStateCookieHeader,
+  buildClearSessionCookieHeader,
+  buildGoogleOAuthAuthorizationUrl,
+  buildOAuthStateCookieHeader,
+  buildSessionCookieHeader,
+  decryptGscSession,
+  exchangeOAuthCodeForTokens,
+  extractBearerToken,
+  fetchGscAnalyticsServerSide,
+  fetchGscSitesServerSide,
+  generateOAuthState,
+  getGscServerConfig,
+  GSC_SESSION_COOKIE_NAME,
+  GSC_STATE_COOKIE_NAME,
+  parseCookieHeader,
+  renderOAuthCallbackHtml,
+  resolveGscRedirectUri,
+  revokeTokenAtGoogle,
+  verifyOAuthState,
+} from './server/gscServerService.ts';
+import {
   checkLicenseVerifyRateLimit,
   verifyPayhipLicenseServerSide,
 } from './server/payhipVerifier.ts';
@@ -165,6 +186,227 @@ async function startServer() {
         enabled: true,
       },
     });
+  });
+
+  // Google Search Console OAuth 2.0 & Webmasters API v3 routes
+  app.get('/api/gsc/auth-url', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const config = getGscServerConfig();
+    if (!config.oauthCodeFlowConfigured) {
+      res.status(503).json({
+        code: 'OAUTH_NOT_CONFIGURED',
+        error:
+          'Variables GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET requises côté serveur pour le flux OAuth 2.0 complet.',
+      });
+      return;
+    }
+
+    const state = generateOAuthState();
+    const redirectUri = resolveGscRedirectUri(req.headers);
+    const url = buildGoogleOAuthAuthorizationUrl({
+      clientId: config.clientId,
+      redirectUri,
+      state,
+    });
+
+    res.append('Set-Cookie', buildOAuthStateCookieHeader(state, req.headers));
+    res.status(200).json({ url, redirectUri });
+  });
+
+  app.get(['/api/gsc/callback', '/api/gsc/callback/'], async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const cookies = parseCookieHeader(req.headers.cookie);
+    res.append('Set-Cookie', buildClearOAuthStateCookieHeader(req.headers));
+
+    const errorParam = typeof req.query.error === 'string' ? req.query.error : '';
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    const state = typeof req.query.state === 'string' ? req.query.state : '';
+
+    if (errorParam) {
+      const msg =
+        errorParam === 'access_denied'
+          ? 'Accès refusé sur Google (access_denied). Vérifiez les permissions ou les Utilisateurs test dans Google Cloud Console.'
+          : `Autorisation Google refusée (${errorParam}).`;
+      res.status(200).type('html').send(renderOAuthCallbackHtml({ ok: false, errorMessage: msg }));
+      return;
+    }
+
+    if (!code || !verifyOAuthState(state, cookies[GSC_STATE_COOKIE_NAME])) {
+      res
+        .status(400)
+        .type('html')
+        .send(
+          renderOAuthCallbackHtml({
+            ok: false,
+            errorMessage:
+              'État OAuth invalide ou expiré. Cliquez à nouveau sur « Connecter Google Search Console ».',
+          }),
+        );
+      return;
+    }
+
+    const config = getGscServerConfig();
+    if (!config.oauthCodeFlowConfigured) {
+      res
+        .status(500)
+        .type('html')
+        .send(
+          renderOAuthCallbackHtml({
+            ok: false,
+            errorMessage:
+              'GOOGLE_CLIENT_ID ou GOOGLE_CLIENT_SECRET manquant côté serveur.',
+          }),
+        );
+      return;
+    }
+
+    const redirectUri = resolveGscRedirectUri(req.headers);
+    const exchanged = await exchangeOAuthCodeForTokens({
+      code,
+      clientId: config.clientId,
+      clientSecret: config.clientSecret,
+      redirectUri,
+    });
+
+    if (!exchanged.ok) {
+      res
+        .status(200)
+        .type('html')
+        .send(renderOAuthCallbackHtml({ ok: false, errorMessage: exchanged.error }));
+      return;
+    }
+
+    const existing = decryptGscSession(cookies[GSC_SESSION_COOKIE_NAME]);
+    const finalSession = {
+      ...exchanged.session,
+      refreshToken: exchanged.session.refreshToken || existing?.refreshToken,
+    };
+
+    res.append('Set-Cookie', buildSessionCookieHeader(finalSession, req.headers));
+    res.status(200).type('html').send(renderOAuthCallbackHtml({ ok: true }));
+  });
+
+  app.get('/api/gsc/session', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const session = decryptGscSession(cookies[GSC_SESSION_COOKIE_NAME]);
+    const config = getGscServerConfig();
+
+    if (!session) {
+      res.status(200).json({ connected: false, hasRefreshToken: false });
+      return;
+    }
+
+    const isUsable =
+      session.expiresAt > Date.now() + 60_000 ||
+      Boolean(session.refreshToken && config.oauthCodeFlowConfigured);
+
+    res.status(200).json({
+      connected: isUsable,
+      hasRefreshToken: Boolean(session.refreshToken),
+      expiresAt: session.expiresAt,
+      scope: session.scope,
+    });
+  });
+
+  app.get('/api/gsc/sites', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const session = decryptGscSession(cookies[GSC_SESSION_COOKIE_NAME]);
+    const bearerToken = extractBearerToken(req.headers);
+
+    const result = await fetchGscSitesServerSide({ session, bearerToken });
+    if (!result.ok) {
+      if (result.clearCookie) {
+        res.append('Set-Cookie', buildClearSessionCookieHeader(req.headers));
+      }
+      res.status(result.status).json({
+        code: result.code,
+        error: result.error,
+        needsReconnect: result.needsReconnect,
+      });
+      return;
+    }
+
+    if (result.refreshedSession) {
+      res.append(
+        'Set-Cookie',
+        buildSessionCookieHeader(result.refreshedSession, req.headers),
+      );
+    }
+
+    res.status(200).json({
+      sites: result.sites,
+      siteEntry: result.rawData.siteEntry,
+    });
+  });
+
+  app.post('/api/gsc/analytics', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!isAllowedSameOriginRequest(req.headers)) {
+      res.status(403).json({
+        code: 'FORBIDDEN_ORIGIN',
+        error: 'Requête cross-origin refusée.',
+        needsReconnect: false,
+      });
+      return;
+    }
+
+    const body =
+      req.body && typeof req.body === 'object'
+        ? (req.body as Record<string, unknown>)
+        : {};
+    const siteUrl = typeof body.siteUrl === 'string' ? body.siteUrl.trim() : '';
+    const startDate =
+      typeof body.startDate === 'string' ? body.startDate.trim() : '';
+    const endDate = typeof body.endDate === 'string' ? body.endDate.trim() : '';
+
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const session = decryptGscSession(cookies[GSC_SESSION_COOKIE_NAME]);
+    const bearerToken = extractBearerToken(req.headers);
+
+    const result = await fetchGscAnalyticsServerSide({
+      siteUrl,
+      startDate,
+      endDate,
+      session,
+      bearerToken,
+    });
+
+    if (!result.ok) {
+      if (result.clearCookie) {
+        res.append('Set-Cookie', buildClearSessionCookieHeader(req.headers));
+      }
+      res.status(result.status).json({
+        code: result.code,
+        error: result.error,
+        needsReconnect: result.needsReconnect,
+      });
+      return;
+    }
+
+    if (result.refreshedSession) {
+      res.append(
+        'Set-Cookie',
+        buildSessionCookieHeader(result.refreshedSession, req.headers),
+      );
+    }
+
+    res.status(200).json(result.analytics);
+  });
+
+  app.post('/api/gsc/disconnect', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!isAllowedSameOriginRequest(req.headers)) {
+      res.status(403).json({ error: 'Requête cross-origin refusée.' });
+      return;
+    }
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const session = decryptGscSession(cookies[GSC_SESSION_COOKIE_NAME]);
+    await revokeTokenAtGoogle(session?.refreshToken || session?.accessToken);
+    res.append('Set-Cookie', buildClearSessionCookieHeader(req.headers));
+    res.append('Set-Cookie', buildClearOAuthStateCookieHeader(req.headers));
+    res.status(200).json({ disconnected: true });
   });
 
 

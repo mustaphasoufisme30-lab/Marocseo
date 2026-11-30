@@ -1,6 +1,10 @@
 import type {
   GscLiveAnalytics,
+  GscLiveIssue,
+  GscLivePageRow,
+  GscLiveQueryPageRow,
   GscLiveQueryRow,
+  GscPeriod,
   GscVerifiedSite,
 } from '../types/audit';
 
@@ -8,7 +12,24 @@ export const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 export const GSC_OAUTH_SCOPE =
   'https://www.googleapis.com/auth/webmasters.readonly';
 export const GSC_SITES_ENDPOINT =
-  'https://searchconsole.googleapis.com/webmasters/v3/sites';
+  'https://www.googleapis.com/webmasters/v3/sites';
+
+export class GscApiError extends Error {
+  status: number;
+  code: string;
+  needsReconnect: boolean;
+
+  constructor(
+    message: string,
+    options?: { status?: number; code?: string; needsReconnect?: boolean },
+  ) {
+    super(message);
+    this.name = 'GscApiError';
+    this.status = options?.status ?? 500;
+    this.code = options?.code ?? 'GSC_ERROR';
+    this.needsReconnect = Boolean(options?.needsReconnect);
+  }
+}
 
 export interface GisTokenResponse {
   access_token?: string;
@@ -55,10 +76,6 @@ let gisLoadPromise: Promise<void> | null = null;
 export const GIS_LOAD_TIMEOUT_MS = 12000;
 export const GSC_AUTH_TIMEOUT_MS = 120000;
 
-/**
- * Dynamically injects https://accounts.google.com/gsi/client into document.head
- * once on startup and resolves when google.accounts.oauth2 is ready.
- */
 export function loadGoogleIdentityScript(): Promise<void> {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return Promise.reject(
@@ -114,7 +131,6 @@ export function loadGoogleIdentityScript(): Promise<void> {
       );
     }, GIS_LOAD_TIMEOUT_MS);
 
-    // Poll briefly in case an existing <script> tag already fired its load event
     pollTimer = window.setInterval(() => {
       if (window.google?.accounts?.oauth2) {
         doneOk();
@@ -200,8 +216,8 @@ function formatGisCallbackError(response: GisTokenResponse): string {
 
 /**
  * Initializes google.accounts.oauth2.initTokenClient with the exact Search Console
- * read-only scope and triggers tokenClient.requestAccessToken() synchronously
- * so browser popup blockers preserve the user gesture.
+ * read-only scope (`webmasters.readonly`), forces consent prompt so the scope is
+ * explicitly granted, and verifies the returned scope before resolving.
  */
 export function requestGscAccessToken(
   clientId: string,
@@ -211,7 +227,7 @@ export function requestGscAccessToken(
   if (!trimmedClientId) {
     return Promise.reject(
       new Error(
-        "ID Client OAuth 2.0 non configuré sur le serveur (GOOGLE_OAUTH_CLIENT_ID).",
+        'ID Client OAuth 2.0 non configuré sur le serveur (GOOGLE_CLIENT_ID).',
       ),
     );
   }
@@ -277,6 +293,22 @@ export function requestGscAccessToken(
             finish(() => reject(new Error(formatGisCallbackError(response))));
             return;
           }
+          const grantedScope = (response.scope ?? '').trim();
+          if (
+            grantedScope &&
+            !grantedScope.includes('webmasters.readonly') &&
+            !grantedScope.includes('webmasters')
+          ) {
+            finish(() =>
+              reject(
+                new GscApiError(
+                  "L'autorisation Google Search Console (webmasters.readonly) n'a pas été cochée lors de la connexion. Cliquez sur « Reconnecter Google » et cochez l'accès en lecture Search Console.",
+                  { status: 403, code: 'MISSING_SCOPE', needsReconnect: true },
+                ),
+              ),
+            );
+            return;
+          }
           finish(() =>
             resolve({
               accessToken: response.access_token as string,
@@ -296,7 +328,7 @@ export function requestGscAccessToken(
       });
 
       const promptValue =
-        options?.prompt !== undefined ? options.prompt : 'select_account';
+        options?.prompt !== undefined ? options.prompt : 'consent';
       tokenClient.requestAccessToken({ prompt: promptValue });
     } catch (err) {
       finish(() =>
@@ -380,13 +412,16 @@ function formatGscApiHttpError(
   status: number,
   apiMessage: string | undefined,
   fallbackLabel: string,
-): Error {
+): GscApiError {
   const msg = (apiMessage ?? '').trim();
   const lower = msg.toLowerCase();
 
   if (status === 401) {
-    return new Error(
-      'Votre session Google Search Console a expiré. Veuillez vous reconnecter.',
+    return new GscApiError(
+      msg
+        ? `Erreur 401 (Session expirée) : ${msg}`
+        : 'Votre session Google Search Console a expiré (HTTP 401). Cliquez sur « Reconnecter Google ».',
+      { status: 401, code: 'TOKEN_EXPIRED', needsReconnect: true },
     );
   }
 
@@ -398,23 +433,30 @@ function formatGscApiHttpError(
       lower.includes('accessnotconfigured') ||
       lower.includes('search console api'))
   ) {
-    return new Error(
-      "L'API Google Search Console n'est pas encore activée dans votre projet Google Cloud. Activez « Google Search Console API » dans APIs & Services > Bibliothèque puis réessayez.",
+    return new GscApiError(
+      "Erreur 403 : L'API Google Search Console n'est pas encore activée dans votre projet Google Cloud. Activez « Google Search Console API » dans APIs & Services > Bibliothèque puis reconnectez-vous.",
+      { status: 403, code: 'API_DISABLED', needsReconnect: true },
     );
   }
 
   if (status === 403) {
-    return new Error(
-      msg ||
-        "Accès refusé à cette propriété Google Search Console. Vérifiez les permissions de votre compte Google.",
+    return new GscApiError(
+      msg
+        ? `Erreur 403 (Accès refusé / scope manquant) : ${msg}`
+        : 'Erreur 403 : Accès refusé à cette propriété Google Search Console. Cliquez sur « Reconnecter Google » et vérifiez vos permissions.',
+      { status: 403, code: 'INSUFFICIENT_PERMISSION', needsReconnect: true },
     );
   }
 
-  return new Error(msg || `Erreur HTTP ${status} ${fallbackLabel}.`);
+  return new GscApiError(msg || `Erreur HTTP ${status} ${fallbackLabel}.`, {
+    status,
+    code: 'UPSTREAM_ERROR',
+    needsReconnect: false,
+  });
 }
 
 /**
- * Calls GET https://searchconsole.googleapis.com/webmasters/v3/sites with Authorization: Bearer {access_token}
+ * Calls GET https://www.googleapis.com/webmasters/v3/sites with Authorization: Bearer {access_token}
  * and returns the user's verified Search Console properties.
  */
 export async function fetchGscVerifiedSites(
@@ -423,7 +465,9 @@ export async function fetchGscVerifiedSites(
 ): Promise<GscVerifiedSite[]> {
   const fetcher = fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
   if (!fetcher) {
-    throw new Error('Client HTTP indisponible pour interroger Google Search Console.');
+    throw new GscApiError(
+      'Client HTTP indisponible pour interroger Google Search Console.',
+    );
   }
 
   const res = await fetcher(GSC_SITES_ENDPOINT, {
@@ -435,6 +479,7 @@ export async function fetchGscVerifiedSites(
   });
 
   const payload = (await res.json().catch(() => ({}))) as RawGscSitesResponse;
+  console.log('SITES GSC :', payload);
 
   if (!res.ok || payload.error) {
     throw formatGscApiHttpError(
@@ -468,22 +513,30 @@ function toIsoDate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-export function getLast28DaysRange(now: Date = new Date()): {
-  startDate: string;
-  endDate: string;
-} {
+export function getDateRangeForPeriod(
+  period: GscPeriod = '28d',
+  now: Date = new Date(),
+): { startDate: string; endDate: string } {
+  const days = period === '7d' ? 7 : period === '90d' ? 90 : 28;
   const end = new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
   );
-  const start = new Date(end.getTime() - 28 * 24 * 60 * 60 * 1000);
+  const start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000);
   return {
     startDate: toIsoDate(start),
     endDate: toIsoDate(end),
   };
 }
 
+export function getLast28DaysRange(now: Date = new Date()): {
+  startDate: string;
+  endDate: string;
+} {
+  return getDateRangeForPeriod('28d', now);
+}
+
 export function buildGscSearchAnalyticsUrl(siteUrl: string): string {
-  return `https://searchconsole.googleapis.com/webmasters/v3/sites/${encodeURIComponent(
+  return `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(
     siteUrl,
   )}/searchAnalytics/query`;
 }
@@ -502,9 +555,176 @@ interface RawGscAnalyticsResponse {
   };
 }
 
+function aggregateLiveAnalytics(
+  siteUrl: string,
+  startDate: string,
+  endDate: string,
+  rawRows: NonNullable<RawGscAnalyticsResponse['rows']>,
+): GscLiveAnalytics {
+  const queryPageRows: GscLiveQueryPageRow[] = rawRows.slice(0, 50).map((row) => {
+    const clicks = Math.round(Number(row.clicks ?? 0));
+    const impressions = Math.round(Number(row.impressions ?? 0));
+    const ctr = Number((Number(row.ctr ?? 0) * 100).toFixed(2));
+    const position = Number(Number(row.position ?? 0).toFixed(1));
+    return {
+      query: row.keys?.[0] ?? '(requête sans libellé)',
+      page: row.keys?.[1] ?? '/',
+      clicks,
+      impressions,
+      ctr,
+      position,
+    };
+  });
+
+  const queryMap = new Map<
+    string,
+    { clicks: number; impressions: number; weightedPos: number; count: number; rawPos: number }
+  >();
+  const pageMap = new Map<
+    string,
+    { clicks: number; impressions: number; weightedPos: number; count: number; rawPos: number }
+  >();
+
+  for (const r of queryPageRows) {
+    const q = queryMap.get(r.query) ?? {
+      clicks: 0,
+      impressions: 0,
+      weightedPos: 0,
+      count: 0,
+      rawPos: 0,
+    };
+    q.clicks += r.clicks;
+    q.impressions += r.impressions;
+    q.weightedPos += r.position * r.impressions;
+    q.rawPos += r.position;
+    q.count += 1;
+    queryMap.set(r.query, q);
+
+    const p = pageMap.get(r.page) ?? {
+      clicks: 0,
+      impressions: 0,
+      weightedPos: 0,
+      count: 0,
+      rawPos: 0,
+    };
+    p.clicks += r.clicks;
+    p.impressions += r.impressions;
+    p.weightedPos += r.position * r.impressions;
+    p.rawPos += r.position;
+    p.count += 1;
+    pageMap.set(r.page, p);
+  }
+
+  const topQueries: GscLiveQueryRow[] = Array.from(queryMap.entries())
+    .map(([query, acc]) => ({
+      query,
+      clicks: acc.clicks,
+      impressions: acc.impressions,
+      ctr:
+        acc.impressions > 0
+          ? Number(((acc.clicks / acc.impressions) * 100).toFixed(2))
+          : 0,
+      position:
+        acc.impressions > 0
+          ? Number((acc.weightedPos / acc.impressions).toFixed(1))
+          : Number((acc.rawPos / Math.max(acc.count, 1)).toFixed(1)),
+    }))
+    .sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions);
+
+  const topPages: GscLivePageRow[] = Array.from(pageMap.entries())
+    .map(([page, acc]) => ({
+      page,
+      clicks: acc.clicks,
+      impressions: acc.impressions,
+      ctr:
+        acc.impressions > 0
+          ? Number(((acc.clicks / acc.impressions) * 100).toFixed(2))
+          : 0,
+      position:
+        acc.impressions > 0
+          ? Number((acc.weightedPos / acc.impressions).toFixed(1))
+          : Number((acc.rawPos / Math.max(acc.count, 1)).toFixed(1)),
+    }))
+    .sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions);
+
+  const totalClicks = queryPageRows.reduce((acc, r) => acc + r.clicks, 0);
+  const totalImpressions = queryPageRows.reduce((acc, r) => acc + r.impressions, 0);
+  const averageCtr =
+    totalImpressions > 0
+      ? Number(((totalClicks / totalImpressions) * 100).toFixed(2))
+      : 0;
+
+  let averagePosition = 0;
+  if (queryPageRows.length > 0) {
+    if (totalImpressions > 0) {
+      const weighted = queryPageRows.reduce(
+        (acc, r) => acc + r.position * r.impressions,
+        0,
+      );
+      averagePosition = Number((weighted / totalImpressions).toFixed(1));
+    } else {
+      const sumPos = queryPageRows.reduce((acc, r) => acc + r.position, 0);
+      averagePosition = Number((sumPos / queryPageRows.length).toFixed(1));
+    }
+  }
+
+  const issues: GscLiveIssue[] = [];
+  for (const row of topQueries) {
+    if (issues.length >= 6) break;
+    if (row.impressions >= 50 && row.clicks === 0) {
+      issues.push({
+        id: `zero-clicks-${row.query}`,
+        type: 'zero_clicks',
+        severity: 'critique',
+        target: row.query,
+        clicks: row.clicks,
+        impressions: row.impressions,
+        ctr: row.ctr,
+        position: row.position,
+      });
+    } else if (row.impressions >= 100 && row.ctr < 2 && row.position <= 10) {
+      issues.push({
+        id: `low-ctr-${row.query}`,
+        type: 'low_ctr',
+        severity: 'ameliorer',
+        target: row.query,
+        clicks: row.clicks,
+        impressions: row.impressions,
+        ctr: row.ctr,
+        position: row.position,
+      });
+    } else if (row.impressions >= 50 && row.position > 10 && row.position <= 20) {
+      issues.push({
+        id: `page-two-${row.query}`,
+        type: 'page_two',
+        severity: 'ameliorer',
+        target: row.query,
+        clicks: row.clicks,
+        impressions: row.impressions,
+        ctr: row.ctr,
+        position: row.position,
+      });
+    }
+  }
+
+  return {
+    siteUrl,
+    startDate,
+    endDate,
+    totalClicks,
+    totalImpressions,
+    averageCtr,
+    averagePosition,
+    topQueries,
+    topPages,
+    queryPageRows,
+    issues,
+  };
+}
+
 /**
- * Calls POST https://searchconsole.googleapis.com/webmasters/v3/sites/{encodeURIComponent(siteUrl)}/searchAnalytics/query
- * over the last 28 days with dimensions: ["query"] and rowLimit: 10.
+ * Calls POST https://www.googleapis.com/webmasters/v3/sites/{encodeURIComponent(siteUrl)}/searchAnalytics/query
+ * with dimensions: ["query", "page"] and rowLimit: 50.
  */
 export async function fetchGscSearchAnalytics28d(
   accessToken: string,
@@ -512,15 +732,21 @@ export async function fetchGscSearchAnalytics28d(
   options?: {
     fetchImpl?: typeof fetch;
     now?: Date;
+    period?: GscPeriod;
   },
 ): Promise<GscLiveAnalytics> {
   const fetcher =
     options?.fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
   if (!fetcher) {
-    throw new Error('Client HTTP indisponible pour interroger Google Search Console.');
+    throw new GscApiError(
+      'Client HTTP indisponible pour interroger Google Search Console.',
+    );
   }
 
-  const { startDate, endDate } = getLast28DaysRange(options?.now);
+  const { startDate, endDate } = getDateRangeForPeriod(
+    options?.period ?? '28d',
+    options?.now,
+  );
   const endpoint = buildGscSearchAnalyticsUrl(siteUrl);
 
   const res = await fetcher(endpoint, {
@@ -533,8 +759,8 @@ export async function fetchGscSearchAnalytics28d(
     body: JSON.stringify({
       startDate,
       endDate,
-      dimensions: ['query'],
-      rowLimit: 10,
+      dimensions: ['query', 'page'],
+      rowLimit: 50,
     }),
   });
 
@@ -549,50 +775,199 @@ export async function fetchGscSearchAnalytics28d(
   }
 
   const rawRows = Array.isArray(payload.rows) ? payload.rows : [];
-  const topQueries: GscLiveQueryRow[] = rawRows.slice(0, 10).map((row) => {
-    const clicks = Math.round(Number(row.clicks ?? 0));
-    const impressions = Math.round(Number(row.impressions ?? 0));
-    const rawCtr = Number(row.ctr ?? 0);
-    const ctrPct = Number((rawCtr * 100).toFixed(2));
-    const position = Number(Number(row.position ?? 0).toFixed(1));
+  return aggregateLiveAnalytics(siteUrl, startDate, endDate, rawRows);
+}
+
+// ---------------------------------------------------------------------------
+// Server-backed OAuth 2.0 + HttpOnly Cookie Session API helpers (/api/gsc/*)
+// ---------------------------------------------------------------------------
+
+export interface GscServerSessionStatus {
+  connected: boolean;
+  hasRefreshToken: boolean;
+  expiresAt?: number;
+  scope?: string;
+}
+
+export async function fetchGscServerSession(
+  fetchImpl?: typeof fetch,
+): Promise<GscServerSessionStatus> {
+  const fetcher = fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
+  if (!fetcher) return { connected: false, hasRefreshToken: false };
+  try {
+    const res = await fetcher('/api/gsc/session', {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (!res.ok) return { connected: false, hasRefreshToken: false };
+    const data = (await res.json()) as Partial<GscServerSessionStatus>;
     return {
-      query: row.keys?.[0] ?? '(requête sans libellé)',
-      clicks,
-      impressions,
-      ctr: ctrPct,
-      position,
+      connected: Boolean(data.connected),
+      hasRefreshToken: Boolean(data.hasRefreshToken),
+      expiresAt: typeof data.expiresAt === 'number' ? data.expiresAt : undefined,
+      scope: typeof data.scope === 'string' ? data.scope : undefined,
     };
+  } catch {
+    return { connected: false, hasRefreshToken: false };
+  }
+}
+
+export async function fetchGscOAuthUrl(
+  fetchImpl?: typeof fetch,
+): Promise<{ url: string; redirectUri: string }> {
+  const fetcher = fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
+  if (!fetcher) {
+    throw new GscApiError('Client HTTP indisponible.');
+  }
+  const res = await fetcher('/api/gsc/auth-url', {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    url?: string;
+    redirectUri?: string;
+    error?: string;
+    code?: string;
+  };
+  if (!res.ok || !data.url) {
+    throw new GscApiError(
+      data.error || "Impossible d'initialiser la connexion OAuth Google.",
+      { status: res.status, code: data.code },
+    );
+  }
+  return { url: data.url, redirectUri: data.redirectUri ?? '' };
+}
+
+export async function fetchGscSitesFromServer(options?: {
+  accessToken?: string | null;
+  fetchImpl?: typeof fetch;
+}): Promise<GscVerifiedSite[]> {
+  const fetcher =
+    options?.fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
+  if (!fetcher) {
+    throw new GscApiError('Client HTTP indisponible.');
+  }
+
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (options?.accessToken) {
+    headers.Authorization = `Bearer ${options.accessToken}`;
+  }
+
+  const res = await fetcher('/api/gsc/sites', {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+    headers,
   });
 
-  const totalClicks = topQueries.reduce((acc, r) => acc + r.clicks, 0);
-  const totalImpressions = topQueries.reduce((acc, r) => acc + r.impressions, 0);
-  const averageCtr =
-    totalImpressions > 0
-      ? Number(((totalClicks / totalImpressions) * 100).toFixed(2))
-      : 0;
+  const data = (await res.json().catch(() => ({}))) as {
+    sites?: GscVerifiedSite[];
+    siteEntry?: Array<{ siteUrl: string; permissionLevel: string }>;
+    error?: string;
+    code?: string;
+    needsReconnect?: boolean;
+  };
 
-  let averagePosition = 0;
-  if (topQueries.length > 0) {
-    if (totalImpressions > 0) {
-      const weighted = topQueries.reduce(
-        (acc, r) => acc + r.position * r.impressions,
-        0,
-      );
-      averagePosition = Number((weighted / totalImpressions).toFixed(1));
-    } else {
-      const sumPos = topQueries.reduce((acc, r) => acc + r.position, 0);
-      averagePosition = Number((sumPos / topQueries.length).toFixed(1));
-    }
+  console.log('SITES GSC :', data);
+
+  if (!res.ok) {
+    throw new GscApiError(
+      data.error || `Erreur HTTP ${res.status} lors du chargement des domaines Search Console.`,
+      {
+        status: res.status,
+        code: data.code,
+        needsReconnect:
+          data.needsReconnect ?? (res.status === 401 || res.status === 403),
+      },
+    );
+  }
+
+  return Array.isArray(data.sites) ? data.sites : [];
+}
+
+export async function fetchGscAnalyticsFromServer(params: {
+  siteUrl: string;
+  period?: GscPeriod;
+  accessToken?: string | null;
+  fetchImpl?: typeof fetch;
+  now?: Date;
+}): Promise<GscLiveAnalytics> {
+  const fetcher =
+    params.fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
+  if (!fetcher) {
+    throw new GscApiError('Client HTTP indisponible.');
+  }
+
+  const { startDate, endDate } = getDateRangeForPeriod(
+    params.period ?? '28d',
+    params.now,
+  );
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
+  if (params.accessToken) {
+    headers.Authorization = `Bearer ${params.accessToken}`;
+  }
+
+  const res = await fetcher('/api/gsc/analytics', {
+    method: 'POST',
+    credentials: 'include',
+    cache: 'no-store',
+    headers,
+    body: JSON.stringify({
+      siteUrl: params.siteUrl,
+      startDate,
+      endDate,
+    }),
+  });
+
+  const data = (await res.json().catch(() => ({}))) as Partial<GscLiveAnalytics> & {
+    error?: string;
+    code?: string;
+    needsReconnect?: boolean;
+  };
+
+  if (!res.ok || data.error) {
+    throw new GscApiError(
+      data.error || `Erreur HTTP ${res.status} lors du chargement des statistiques Search Console.`,
+      {
+        status: res.status,
+        code: data.code,
+        needsReconnect:
+          data.needsReconnect ?? (res.status === 401 || res.status === 403),
+      },
+    );
   }
 
   return {
-    siteUrl,
-    startDate,
-    endDate,
-    totalClicks,
-    totalImpressions,
-    averageCtr,
-    averagePosition,
-    topQueries,
+    siteUrl: data.siteUrl ?? params.siteUrl,
+    startDate: data.startDate ?? startDate,
+    endDate: data.endDate ?? endDate,
+    totalClicks: Number(data.totalClicks ?? 0),
+    totalImpressions: Number(data.totalImpressions ?? 0),
+    averageCtr: Number(data.averageCtr ?? 0),
+    averagePosition: Number(data.averagePosition ?? 0),
+    topQueries: Array.isArray(data.topQueries) ? data.topQueries : [],
+    topPages: Array.isArray(data.topPages) ? data.topPages : [],
+    queryPageRows: Array.isArray(data.queryPageRows) ? data.queryPageRows : [],
+    issues: Array.isArray(data.issues) ? data.issues : [],
   };
+}
+
+export async function disconnectGscServerSession(
+  fetchImpl?: typeof fetch,
+): Promise<void> {
+  const fetcher = fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
+  if (!fetcher) return;
+  try {
+    await fetcher('/api/gsc/disconnect', {
+      method: 'POST',
+      credentials: 'include',
+    });
+  } catch {
+    // Best-effort server logout
+  }
 }

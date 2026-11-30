@@ -7,6 +7,7 @@ export interface ServerApiConfigStatus {
   pageSpeedServerConfigured: boolean;
   gscServerClientIdConfigured: boolean;
   gscServerClientId: string;
+  gscOAuthCodeFlowConfigured?: boolean;
 }
 
 export interface StorageLike {

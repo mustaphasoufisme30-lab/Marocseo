@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   CheckCircle2,
@@ -11,9 +12,11 @@ import {
   MousePointerClick,
   Percent,
   RefreshCw,
+  RotateCcw,
   Trophy,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import type {
   AuditReport,
   GscLiveAnalytics,
@@ -21,7 +24,6 @@ import type {
   GscVerifiedSite,
 } from '../types/audit';
 import { getSearchConsoleSnapshot } from '../utils/auditEngine';
-import { translatePermissionLevel } from '../utils/gscOAuthService';
 
 interface SearchConsoleTabProps {
   report: AuditReport;
@@ -30,17 +32,22 @@ interface SearchConsoleTabProps {
   gscSites: GscVerifiedSite[];
   isLoadingSites: boolean;
   selectedSiteUrl: string;
+  livePeriod: GscPeriod;
   liveAnalytics: GscLiveAnalytics | null;
   isLoadingAnalytics: boolean;
   gscError: string | null;
+  gscNeedsReconnect: boolean;
   onConnectGsc: () => void;
+  onReconnectGsc: () => void;
   onDisconnectGsc: () => void;
   onSelectSite: (siteUrl: string) => void;
+  onChangeLivePeriod: (period: GscPeriod) => void;
   onRetrySites: () => void;
   onRetryAnalytics: () => void;
 }
 
 type SortKey = 'clicks' | 'impressions' | 'ctr' | 'position';
+type LiveTableView = 'queries' | 'pages' | 'query_pages';
 
 export function SearchConsoleTab({
   report,
@@ -49,20 +56,35 @@ export function SearchConsoleTab({
   gscSites,
   isLoadingSites,
   selectedSiteUrl,
+  livePeriod,
   liveAnalytics,
   isLoadingAnalytics,
   gscError,
+  gscNeedsReconnect,
   onConnectGsc,
+  onReconnectGsc,
   onDisconnectGsc,
   onSelectSite,
+  onChangeLivePeriod,
   onRetrySites,
   onRetryAnalytics,
 }: SearchConsoleTabProps) {
+  const { lang, t } = useLanguage();
   const [period, setPeriod] = useState<GscPeriod>('28d');
   const [tableView, setTableView] = useState<'queries' | 'pages'>('queries');
+  const [liveTableView, setLiveTableView] = useState<LiveTableView>('queries');
   const [sortBy, setSortBy] = useState<SortKey>('clicks');
   const [sortAsc, setSortAsc] = useState(false);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [highlightSelector, setHighlightSelector] = useState(false);
+
+  const siteSelectRef = useRef<HTMLSelectElement | null>(null);
+
+  const numberLocale = lang === 'ar' ? 'en-US' : 'fr-FR';
+  const formatDecimal = (val: number, digits: number) =>
+    lang === 'ar'
+      ? val.toFixed(digits)
+      : val.toFixed(digits).replace('.', ',');
 
   const snapshot = useMemo(
     () => getSearchConsoleSnapshot(report.searchConsole, period),
@@ -72,6 +94,26 @@ export function SearchConsoleTab({
   const sortedLiveQueries = useMemo(() => {
     if (!liveAnalytics) return [];
     const list = [...liveAnalytics.topQueries];
+    list.sort((a, b) => {
+      const diff = a[sortBy] - b[sortBy];
+      return sortAsc ? diff : -diff;
+    });
+    return list;
+  }, [liveAnalytics, sortBy, sortAsc]);
+
+  const sortedLivePages = useMemo(() => {
+    if (!liveAnalytics?.topPages) return [];
+    const list = [...liveAnalytics.topPages];
+    list.sort((a, b) => {
+      const diff = a[sortBy] - b[sortBy];
+      return sortAsc ? diff : -diff;
+    });
+    return list;
+  }, [liveAnalytics, sortBy, sortAsc]);
+
+  const sortedLiveQueryPages = useMemo(() => {
+    if (!liveAnalytics?.queryPageRows) return [];
+    const list = [...liveAnalytics.queryPageRows];
     list.sort((a, b) => {
       const diff = a[sortBy] - b[sortBy];
       return sortAsc ? diff : -diff;
@@ -106,90 +148,148 @@ export function SearchConsoleTab({
     }
   };
 
-  // Connected real Google Search Console view
+  const handleFocusDomainSelect = () => {
+    siteSelectRef.current?.focus();
+    setHighlightSelector(true);
+    window.setTimeout(() => setHighlightSelector(false), 1400);
+  };
+
+  const localizedPeriodLabel = t.gscTab.periods[period];
+
+  const numericColumns: Array<{ key: SortKey; label: string }> = [
+    { key: 'clicks', label: t.gscTab.colClicks },
+    { key: 'impressions', label: t.gscTab.colImpressions },
+    { key: 'ctr', label: t.gscTab.colCtr },
+    { key: 'position', label: t.gscTab.colPosition },
+  ];
+
+  const periodOptions: Array<{ id: GscPeriod; label: string }> = [
+    { id: '7d', label: t.gscTab.periods['7d'] },
+    { id: '28d', label: t.gscTab.periods['28d'] },
+    { id: '90d', label: t.gscTab.periods['90d'] },
+  ];
+
+  // Clear State 1: "Connexion..." while OAuth handshake is running
+  if (isConnectingGsc && !isGscConnected) {
+    return (
+      <div
+        role="status"
+        data-testid="gsc-connecting-state"
+        className="flex flex-col items-center justify-center gap-3 px-6 py-20 text-center"
+      >
+        <Loader2 className="h-7 w-7 animate-spin text-emerald-600" aria-hidden="true" />
+        <p className="font-display text-base font-bold text-slate-950">
+          {t.gscTab.connectingState}
+        </p>
+        <p className="max-w-md text-sm text-slate-600">{t.gscTab.connectingDetail}</p>
+      </div>
+    );
+  }
+
+  // Connected real Google Search Console view (NEVER shows fake data)
   if (isGscConnected) {
     const activeSite = gscSites.find((s) => s.siteUrl === selectedSiteUrl);
+    const liveIssues = liveAnalytics?.issues ?? [];
 
     const liveKpiCards = liveAnalytics
       ? [
           {
             id: 'clicks',
-            label: 'Total des clics',
-            value: liveAnalytics.totalClicks.toLocaleString('fr-FR'),
-            subtitle: '28 derniers jours',
+            label: t.gscTab.kpiClicks,
+            value: liveAnalytics.totalClicks.toLocaleString(numberLocale),
+            subtitle: t.gscTab.kpiClicksSub,
             Icon: MousePointerClick,
             iconWrap: 'bg-emerald-50 text-emerald-600 ring-emerald-200/70',
           },
           {
             id: 'impressions',
-            label: 'Total des impressions',
-            value: liveAnalytics.totalImpressions.toLocaleString('fr-FR'),
-            subtitle: 'Résultats Google',
+            label: t.gscTab.kpiImpressions,
+            value: liveAnalytics.totalImpressions.toLocaleString(numberLocale),
+            subtitle: t.gscTab.kpiImpressionsSub,
             Icon: Eye,
             iconWrap: 'bg-slate-100 text-slate-700 ring-slate-200/80',
           },
           {
             id: 'ctr',
-            label: 'CTR moyen',
-            value: `${liveAnalytics.averageCtr.toFixed(2).replace('.', ',')} %`,
-            subtitle: 'Taux de clic organique',
+            label: t.gscTab.kpiCtr,
+            value: `${formatDecimal(liveAnalytics.averageCtr, 2)} %`,
+            subtitle: t.gscTab.kpiCtrSub,
             Icon: Percent,
             iconWrap: 'bg-emerald-50 text-emerald-700 ring-emerald-200/70',
           },
           {
             id: 'position',
-            label: 'Position moyenne',
-            value: liveAnalytics.averagePosition.toFixed(1).replace('.', ','),
-            subtitle: 'Classement moyen SERP',
+            label: t.gscTab.kpiPosition,
+            value: formatDecimal(liveAnalytics.averagePosition, 1),
+            subtitle: t.gscTab.kpiPositionSub,
             Icon: Trophy,
             iconWrap: 'bg-amber-50 text-amber-600 ring-amber-200/80',
           },
         ]
       : [];
 
+    const hasNoLiveData =
+      liveAnalytics !== null &&
+      liveAnalytics.totalClicks === 0 &&
+      liveAnalytics.totalImpressions === 0 &&
+      sortedLiveQueries.length === 0 &&
+      sortedLivePages.length === 0;
+
     return (
       <div className="divide-y divide-slate-200/80">
-        {/* Connected Property Selector Bar */}
-        <div className="flex flex-col gap-4 bg-emerald-50/50 px-6 py-4 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+        {/* Connected Property Selector & Action Bar */}
+        <div className="flex flex-col gap-3.5 bg-emerald-50/50 px-6 py-4 xl:flex-row xl:items-center xl:justify-between lg:px-8">
           <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
             <div className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold text-emerald-950">
               <CheckCircle2
                 className="h-4 w-4 shrink-0 text-emerald-600"
                 aria-hidden="true"
               />
-              <span>Search Console connectée</span>
+              <span>{t.gscTab.connectedTitle}</span>
             </div>
 
-            <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-lg">
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:min-w-[260px] xl:max-w-xl">
               <label htmlFor="gsc-site-select" className="sr-only">
-                Sélectionner une propriété Google Search Console vérifiée
+                {t.gscTab.selectSiteAria}
               </label>
               <Globe
                 className="h-4 w-4 shrink-0 text-slate-500"
                 aria-hidden="true"
               />
               {isLoadingSites ? (
-                <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
+                <span
+                  data-testid="gsc-loading-domains-inline"
+                  className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-800"
+                >
                   <Loader2
                     className="h-3.5 w-3.5 animate-spin text-emerald-600"
                     aria-hidden="true"
                   />
-                  <span>Chargement de vos sites vérifiés…</span>
+                  <span>{t.gscTab.loadingSites}</span>
                 </span>
               ) : (
                 <select
+                  ref={siteSelectRef}
                   id="gsc-site-select"
+                  data-testid="gsc-site-select"
                   value={selectedSiteUrl}
                   onChange={(e) => onSelectSite(e.target.value)}
                   disabled={gscSites.length === 0 || isLoadingAnalytics}
-                  className="min-h-10 w-full min-w-0 cursor-pointer rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 shadow-2xs transition-colors hover:border-slate-300 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 disabled:cursor-not-allowed disabled:bg-slate-100 sm:text-sm"
+                  dir="ltr"
+                  className={`min-h-10 w-full min-w-0 cursor-pointer rounded-lg border bg-white px-3 py-1.5 font-mono text-xs text-slate-900 shadow-2xs transition-all hover:border-slate-300 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 disabled:cursor-not-allowed disabled:bg-slate-100 sm:text-sm ${
+                    highlightSelector
+                      ? 'border-emerald-600 ring-2 ring-emerald-500/35'
+                      : 'border-slate-200/90'
+                  }`}
                 >
                   {gscSites.length === 0 ? (
-                    <option value="">Aucun site vérifié trouvé</option>
+                    <option value="">{t.gscTab.noVerifiedSitesOption}</option>
                   ) : (
                     gscSites.map((site) => (
                       <option key={site.siteUrl} value={site.siteUrl}>
-                        {site.siteUrl} · {translatePermissionLevel(site.permissionLevel)}
+                        {site.siteUrl} ·{' '}
+                        {t.gscTab.permissions[site.permissionLevel] ??
+                          site.permissionLevel}
                       </option>
                     ))
                   )}
@@ -199,36 +299,48 @@ export function SearchConsoleTab({
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {selectedSiteUrl && (
+            {gscSites.length > 0 && (
               <button
                 type="button"
-                onClick={onRetryAnalytics}
-                disabled={isLoadingAnalytics}
-                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-60 whitespace-nowrap"
+                onClick={handleFocusDomainSelect}
+                data-testid="gsc-change-domain-btn"
+                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 whitespace-nowrap"
               >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${isLoadingAnalytics ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                <span>Actualiser</span>
+                <Globe className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                <span>{t.gscTab.changeDomain}</span>
               </button>
             )}
             <button
               type="button"
+              onClick={onRetrySites}
+              disabled={isLoadingSites}
+              data-testid="gsc-refresh-domains-btn"
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-60 whitespace-nowrap"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isLoadingSites ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{t.gscTab.refreshDomains}</span>
+            </button>
+            <button
+              type="button"
               onClick={onDisconnectGsc}
+              data-testid="gsc-disconnect-btn"
               className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 hover:text-slate-950 whitespace-nowrap"
             >
               <LogOut className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
-              <span>Déconnecter</span>
+              <span>{t.gscTab.disconnect}</span>
             </button>
           </div>
         </div>
 
-        {/* Live API Error Banner */}
+        {/* Live API Error Banner (Always displays real error + Reconnecter Google on 401/403) */}
         {gscError && (
           <div
             role="alert"
-            className="flex flex-col gap-3 bg-red-50/80 px-6 py-4 sm:flex-row sm:items-center sm:justify-between lg:px-8"
+            data-testid="gsc-error-banner"
+            className="flex flex-col gap-3 bg-red-50/85 px-6 py-4 sm:flex-row sm:items-center sm:justify-between lg:px-8"
           >
             <div className="flex items-start gap-2.5 text-sm">
               <AlertCircle
@@ -236,81 +348,136 @@ export function SearchConsoleTab({
                 aria-hidden="true"
               />
               <div>
-                <p className="font-semibold text-red-950">
-                  Erreur de lecture Google Search Console
-                </p>
+                <p className="font-semibold text-red-950">{t.gscTab.errorHeading}</p>
                 <p className="mt-0.5 text-xs text-red-900/90">{gscError}</p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={gscSites.length === 0 ? onRetrySites : onRetryAnalytics}
-              className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-lg bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-700 sm:self-auto"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Réessayer</span>
-            </button>
+            <div className="flex shrink-0 flex-wrap items-center gap-2 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={onReconnectGsc}
+                data-testid="gsc-reconnect-btn"
+                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t.gscTab.reconnectGoogle}</span>
+              </button>
+              <button
+                type="button"
+                onClick={gscSites.length === 0 ? onRetrySites : onRetryAnalytics}
+                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-800 transition-colors hover:bg-red-50 whitespace-nowrap"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t.gscTab.retry}</span>
+              </button>
+            </div>
           </div>
         )}
 
-        {/* Loading / Empty / Live Analytics Body */}
+        {/* Loading / Empty Properties / Live Analytics Body */}
         {isLoadingSites || isLoadingAnalytics ? (
           <div
             role="status"
+            data-testid="gsc-loading-panel"
             className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center text-sm text-slate-600"
           >
             <Loader2 className="h-6 w-6 animate-spin text-emerald-600" aria-hidden="true" />
             <p className="font-medium text-slate-900">
               {isLoadingSites
-                ? 'Récupération de vos propriétés vérifiées Google Search Console…'
-                : `Interrogation des statistiques des 28 derniers jours pour ${selectedSiteUrl}…`}
+                ? t.gscTab.fetchingSites
+                : t.gscTab.fetchingAnalytics(selectedSiteUrl)}
             </p>
           </div>
-        ) : gscSites.length === 0 && !gscError ? (
-          <div className="px-6 py-14 text-center lg:px-8">
+        ) : gscSites.length === 0 ? (
+          <div
+            data-testid="gsc-empty-sites"
+            className="px-6 py-14 text-center lg:px-8"
+          >
             <p className="font-display text-base font-bold text-slate-950">
-              Aucun site vérifié dans ce compte Google Search Console
+              {t.gscTab.noSitesTitle}
             </p>
-            <p className="mx-auto mt-1.5 max-w-lg text-sm text-slate-600">
-              Ajoutez et vérifiez votre boutique dans Google Search Console, puis rechargez la
-              liste de vos propriétés.
+            <p className="mx-auto mt-2 max-w-xl text-sm text-slate-600">
+              {t.gscTab.noSitesSubtitle}
             </p>
-            <button
-              type="button"
-              onClick={onRetrySites}
-              className="mt-4 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-900 shadow-2xs transition-colors hover:bg-slate-50"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Recharger les sites vérifiés</span>
-            </button>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={onRetrySites}
+                className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-900 shadow-2xs transition-colors hover:bg-slate-50"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t.gscTab.refreshDomains}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onReconnectGsc}
+                className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs shadow-emerald-600/20 transition-colors hover:bg-emerald-700"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t.gscTab.reconnectGoogle}</span>
+              </button>
+            </div>
           </div>
         ) : liveAnalytics ? (
           <>
-            {/* Live 28-day KPI Cards */}
+            {/* Live KPI Cards & Period Switcher */}
             <div className="bg-slate-50/45 p-6 lg:p-8">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h3 className="font-display text-base font-bold text-slate-950">
-                    Performances Google Search Console (28 derniers jours)
+                    {t.gscTab.liveHeading}
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Propriété :{' '}
-                    <span className="font-mono text-slate-700">
+                    {t.gscTab.propertyLabel}{' '}
+                    <span dir="ltr" className="inline-block font-mono text-slate-700">
                       {activeSite?.siteUrl ?? liveAnalytics.siteUrl}
                     </span>{' '}
-                    · Période du{' '}
-                    <span className="font-mono tabular-nums text-slate-700">
-                      {liveAnalytics.startDate}
-                    </span>{' '}
-                    au{' '}
-                    <span className="font-mono tabular-nums text-slate-700">
-                      {liveAnalytics.endDate}
+                    ·{' '}
+                    <span className="tabular-nums">
+                      {t.gscTab.periodRange(
+                        liveAnalytics.startDate,
+                        liveAnalytics.endDate,
+                      )}
                     </span>
                   </p>
                 </div>
-                <span className="text-xs font-semibold text-emerald-700">
-                  API Search Analytics v3 · Top 10 mots-clés
-                </span>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100/90 p-1"
+                    role="group"
+                    aria-label={t.gscTab.periodAria}
+                  >
+                    {periodOptions.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onChangeLivePeriod(opt.id)}
+                        aria-pressed={livePeriod === opt.id}
+                        className={`min-h-8 cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 ${
+                          livePeriod === opt.id
+                            ? 'bg-white text-slate-950 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-950'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onRetryAnalytics}
+                    disabled={isLoadingAnalytics}
+                    className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-60 whitespace-nowrap"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${isLoadingAnalytics ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span>{t.gscTab.refresh}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -330,7 +497,10 @@ export function SearchConsoleTab({
                           <Icon className="h-4 w-4" />
                         </span>
                       </div>
-                      <p className="mt-3 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-950 sm:text-[26px]">
+                      <p
+                        dir="ltr"
+                        className="mt-3 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-950 text-start sm:text-[26px]"
+                      >
                         {card.value}
                       </p>
                       <p className="mt-1.5 text-xs text-slate-500">{card.subtitle}</p>
@@ -340,41 +510,101 @@ export function SearchConsoleTab({
               </div>
             </div>
 
-            {/* Live Top 10 Keywords Table */}
+            {/* Live Tables: Top Queries / Top Pages / Queries & Pages */}
             <div className="p-6 lg:p-8">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
-                <h4 className="font-display text-base font-bold text-slate-950">
-                  10 meilleurs mots-clés ({sortedLiveQueries.length})
-                </h4>
-                <p className="text-xs text-slate-500">
-                  Cliquez sur une colonne numérique pour trier
-                </p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div
+                  className="inline-flex flex-wrap items-center gap-1 self-start rounded-xl border border-slate-200/80 bg-slate-100/90 p-1"
+                  role="group"
+                  aria-label={t.gscTab.tableViewAria}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setLiveTableView('queries')}
+                    aria-pressed={liveTableView === 'queries'}
+                    className={`min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 ${
+                      liveTableView === 'queries'
+                        ? 'bg-white text-slate-950 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-950'
+                    }`}
+                  >
+                    {t.gscTab.viewLiveQueries(sortedLiveQueries.length)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLiveTableView('pages')}
+                    aria-pressed={liveTableView === 'pages'}
+                    className={`min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 ${
+                      liveTableView === 'pages'
+                        ? 'bg-white text-slate-950 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-950'
+                    }`}
+                  >
+                    {t.gscTab.viewLivePages(sortedLivePages.length)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLiveTableView('query_pages')}
+                    aria-pressed={liveTableView === 'query_pages'}
+                    className={`min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 ${
+                      liveTableView === 'query_pages'
+                        ? 'bg-white text-slate-950 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-950'
+                    }`}
+                  >
+                    {t.gscTab.viewLiveQueryPages(sortedLiveQueryPages.length)}
+                  </button>
+                </div>
+
+                <p className="text-xs text-slate-500">{t.gscTab.sortHint}</p>
               </div>
 
-              {sortedLiveQueries.length === 0 ? (
-                <p className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-6 text-center text-sm text-slate-600">
-                  Aucune requête enregistrée sur les 28 derniers jours pour cette propriété.
-                </p>
+              {/* Clear State 3: "Aucune donnée" when Google returns 0 rows */}
+              {hasNoLiveData ||
+              (liveTableView === 'queries' && sortedLiveQueries.length === 0) ||
+              (liveTableView === 'pages' && sortedLivePages.length === 0) ||
+              (liveTableView === 'query_pages' && sortedLiveQueryPages.length === 0) ? (
+                <div
+                  data-testid="gsc-no-data"
+                  className="mt-5 rounded-xl border border-slate-200/80 bg-slate-50 px-5 py-8 text-center"
+                >
+                  <p className="font-display text-sm font-bold text-slate-900">
+                    {t.gscTab.noDataTitle}
+                  </p>
+                  <p className="mx-auto mt-1 max-w-lg text-xs text-slate-600">
+                    {t.gscTab.emptyQueries}
+                  </p>
+                </div>
               ) : (
                 <div className="mt-4 overflow-x-auto">
-                  <table className="w-full border-collapse text-left text-sm">
+                  <table className="w-full border-collapse text-start text-sm">
                     <thead>
                       <tr className="border-b border-slate-200/80 text-xs font-semibold text-slate-500">
-                        <th scope="col" className="py-3 pr-4">
-                          Mot-clé (Requête)
-                        </th>
-                        {(
-                          [
-                            { key: 'clicks', label: 'Clics' },
-                            { key: 'impressions', label: 'Impressions' },
-                            { key: 'ctr', label: 'CTR' },
-                            { key: 'position', label: 'Position' },
-                          ] as Array<{ key: SortKey; label: string }>
-                        ).map((col) => (
+                        {liveTableView === 'queries' && (
+                          <th scope="col" className="py-3 pe-4 text-start">
+                            {t.gscTab.colKeyword}
+                          </th>
+                        )}
+                        {liveTableView === 'pages' && (
+                          <th scope="col" className="py-3 pe-4 text-start">
+                            {t.gscTab.colPage}
+                          </th>
+                        )}
+                        {liveTableView === 'query_pages' && (
+                          <>
+                            <th scope="col" className="py-3 pe-4 text-start">
+                              {t.gscTab.colKeyword}
+                            </th>
+                            <th scope="col" className="py-3 px-4 text-start">
+                              {t.gscTab.colPage}
+                            </th>
+                          </>
+                        )}
+                        {numericColumns.map((col) => (
                           <th
                             key={col.key}
                             scope="col"
-                            className="py-3 pl-4 text-right whitespace-nowrap"
+                            className="py-3 ps-4 text-end whitespace-nowrap"
                           >
                             <button
                               type="button"
@@ -400,30 +630,183 @@ export function SearchConsoleTab({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200/70">
-                      {sortedLiveQueries.map((row) => (
-                        <tr
-                          key={row.query}
-                          className="transition-colors hover:bg-slate-50/80"
-                        >
-                          <td className="py-3 pr-4 font-medium text-slate-950">
-                            {row.query}
-                          </td>
-                          <td className="py-3 pl-4 text-right font-mono tabular-nums text-slate-950 whitespace-nowrap">
-                            {row.clicks.toLocaleString('fr-FR')}
-                          </td>
-                          <td className="py-3 pl-4 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                            {row.impressions.toLocaleString('fr-FR')}
-                          </td>
-                          <td className="py-3 pl-4 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
-                            {row.ctr.toFixed(2).replace('.', ',')} %
-                          </td>
-                          <td className="py-3 pl-4 text-right font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
-                            {row.position.toFixed(1).replace('.', ',')}
-                          </td>
-                        </tr>
-                      ))}
+                      {liveTableView === 'queries' &&
+                        sortedLiveQueries.map((row) => (
+                          <tr
+                            key={row.query}
+                            className="transition-colors hover:bg-slate-50/80"
+                          >
+                            <td className="py-3 pe-4 font-medium text-slate-950">
+                              {row.query}
+                            </td>
+                            <td
+                              dir="ltr"
+                              className="py-3 ps-4 text-end font-mono tabular-nums text-slate-950 whitespace-nowrap"
+                            >
+                              {row.clicks.toLocaleString(numberLocale)}
+                            </td>
+                            <td
+                              dir="ltr"
+                              className="py-3 ps-4 text-end font-mono tabular-nums text-slate-600 whitespace-nowrap"
+                            >
+                              {row.impressions.toLocaleString(numberLocale)}
+                            </td>
+                            <td
+                              dir="ltr"
+                              className="py-3 ps-4 text-end font-mono tabular-nums text-slate-700 whitespace-nowrap"
+                            >
+                              {formatDecimal(row.ctr, 2)} %
+                            </td>
+                            <td
+                              dir="ltr"
+                              className="py-3 ps-4 text-end font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap"
+                            >
+                              {formatDecimal(row.position, 1)}
+                            </td>
+                          </tr>
+                        ))}
+
+                      {liveTableView === 'pages' &&
+                        sortedLivePages.map((row) => (
+                          <tr
+                            key={row.page}
+                            className="transition-colors hover:bg-slate-50/80"
+                          >
+                            <td
+                              dir="ltr"
+                              className="max-w-md truncate py-3 pe-4 text-start font-mono text-xs font-medium text-slate-950"
+                              title={row.page}
+                            >
+                              {row.page}
+                            </td>
+                            <td
+                              dir="ltr"
+                              className="py-3 ps-4 text-end font-mono tabular-nums text-slate-950 whitespace-nowrap"
+                            >
+                              {row.clicks.toLocaleString(numberLocale)}
+                            </td>
+                            <td
+                              dir="ltr"
+                              className="py-3 ps-4 text-end font-mono tabular-nums text-slate-600 whitespace-nowrap"
+                            >
+                              {row.impressions.toLocaleString(numberLocale)}
+                            </td>
+                            <td
+                              dir="ltr"
+                              className="py-3 ps-4 text-end font-mono tabular-nums text-slate-700 whitespace-nowrap"
+                            >
+                              {formatDecimal(row.ctr, 2)} %
+                            </td>
+                            <td
+                              dir="ltr"
+                              className="py-3 ps-4 text-end font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap"
+                            >
+                              {formatDecimal(row.position, 1)}
+                            </td>
+                          </tr>
+                        ))}
+
+                      {liveTableView === 'query_pages' &&
+                        sortedLiveQueryPages.map((row, index) => (
+                          <tr
+                            key={`${row.query}-${row.page}-${index}`}
+                            className="transition-colors hover:bg-slate-50/80"
+                          >
+                            <td className="py-3 pe-4 font-medium text-slate-950">
+                              {row.query}
+                            </td>
+                            <td
+                              dir="ltr"
+                              className="max-w-xs truncate py-3 px-4 text-start font-mono text-xs text-slate-600"
+                              title={row.page}
+                            >
+                              {row.page}
+                            </td>
+                            <td
+                              dir="ltr"
+                              className="py-3 ps-4 text-end font-mono tabular-nums text-slate-950 whitespace-nowrap"
+                            >
+                              {row.clicks.toLocaleString(numberLocale)}
+                            </td>
+                            <td
+                              dir="ltr"
+                              className="py-3 ps-4 text-end font-mono tabular-nums text-slate-600 whitespace-nowrap"
+                            >
+                              {row.impressions.toLocaleString(numberLocale)}
+                            </td>
+                            <td
+                              dir="ltr"
+                              className="py-3 ps-4 text-end font-mono tabular-nums text-slate-700 whitespace-nowrap"
+                            >
+                              {formatDecimal(row.ctr, 2)} %
+                            </td>
+                            <td
+                              dir="ltr"
+                              className="py-3 ps-4 text-end font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap"
+                            >
+                              {formatDecimal(row.position, 1)}
+                            </td>
+                          </tr>
+                        ))}
                     </tbody>
                   </table>
+                </div>
+              )}
+            </div>
+
+            {/* Real GSC Diagnostics & Opportunities Section */}
+            <div className="bg-slate-50/40 p-6 lg:p-8">
+              <h4 className="font-display text-base font-bold text-slate-950">
+                {t.gscTab.issuesHeading(liveIssues.length)}
+              </h4>
+              <p className="mt-0.5 text-xs text-slate-500">{t.gscTab.issuesSubtitle}</p>
+
+              {liveIssues.length === 0 ? (
+                <p className="mt-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3.5 text-xs text-slate-600">
+                  {t.gscTab.noIssuesText}
+                </p>
+              ) : (
+                <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {liveIssues.map((issue) => {
+                    const label =
+                      issue.type === 'zero_clicks'
+                        ? t.gscTab.issueZeroClicks
+                        : issue.type === 'low_ctr'
+                          ? t.gscTab.issueLowCtr
+                          : t.gscTab.issuePageTwo;
+                    return (
+                      <div
+                        key={issue.id}
+                        className="flex items-start gap-3 rounded-xl border border-slate-200/80 bg-white p-4"
+                      >
+                        <AlertTriangle
+                          className={`mt-0.5 h-4 w-4 shrink-0 ${
+                            issue.severity === 'critique'
+                              ? 'text-red-600'
+                              : 'text-amber-500'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-slate-950">
+                            {issue.target}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-600">{label}</p>
+                          <p
+                            dir="ltr"
+                            className="mt-1.5 font-mono text-[11px] tabular-nums text-slate-500 text-start"
+                          >
+                            {(issue.clicks ?? 0).toLocaleString(numberLocale)}{' '}
+                            {t.gscTab.clicksWord} ·{' '}
+                            {(issue.impressions ?? 0).toLocaleString(numberLocale)}{' '}
+                            {t.gscTab.impressionsWord} · CTR{' '}
+                            {formatDecimal(issue.ctr ?? 0, 2)} % · Pos.{' '}
+                            {formatDecimal(issue.position ?? 0, 1)}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -478,45 +861,39 @@ export function SearchConsoleTab({
       ? series[hoveredIdx]
       : series[series.length - 1];
 
-  const periodOptions: Array<{ id: GscPeriod; label: string }> = [
-    { id: '7d', label: '7 jours' },
-    { id: '28d', label: '28 jours' },
-    { id: '90d', label: '3 mois' },
-  ];
-
   const previewKpiCards = [
     {
       id: 'clicks',
-      label: 'Clics totaux',
-      value: snapshot.totalClicks.toLocaleString('fr-FR'),
-      delta: `+${snapshot.clicksDeltaPct.toFixed(1)} % vs période préc.`,
+      label: t.gscTab.previewClicks,
+      value: snapshot.totalClicks.toLocaleString(numberLocale),
+      delta: `+${snapshot.clicksDeltaPct.toFixed(1)} % ${t.gscTab.vsPrevPeriod}`,
       positive: true,
       Icon: MousePointerClick,
       iconWrap: 'bg-emerald-50 text-emerald-600 ring-emerald-200/70',
     },
     {
       id: 'impressions',
-      label: 'Impressions',
-      value: snapshot.totalImpressions.toLocaleString('fr-FR'),
-      delta: `+${snapshot.impressionsDeltaPct.toFixed(1)} % vs période préc.`,
+      label: t.gscTab.previewImpressions,
+      value: snapshot.totalImpressions.toLocaleString(numberLocale),
+      delta: `+${snapshot.impressionsDeltaPct.toFixed(1)} % ${t.gscTab.vsPrevPeriod}`,
       positive: true,
       Icon: Eye,
       iconWrap: 'bg-slate-100 text-slate-700 ring-slate-200/80',
     },
     {
       id: 'ctr',
-      label: 'CTR moyen',
-      value: `${snapshot.averageCtr.toFixed(2)} %`,
-      delta: `${snapshot.ctrDeltaPts >= 0 ? '+' : ''}${snapshot.ctrDeltaPts.toFixed(1)} pt vs période préc.`,
+      label: t.gscTab.kpiCtr,
+      value: `${formatDecimal(snapshot.averageCtr, 2)} %`,
+      delta: `${snapshot.ctrDeltaPts >= 0 ? '+' : ''}${snapshot.ctrDeltaPts.toFixed(1)} ${t.gscTab.ptVsPrevPeriod}`,
       positive: snapshot.ctrDeltaPts >= 0,
       Icon: Percent,
       iconWrap: 'bg-emerald-50 text-emerald-700 ring-emerald-200/70',
     },
     {
       id: 'position',
-      label: 'Position moyenne',
-      value: snapshot.averagePosition.toFixed(1),
-      delta: `${snapshot.positionDelta <= 0 ? '' : '+'}${snapshot.positionDelta.toFixed(1)} pos. vs période préc.`,
+      label: t.gscTab.kpiPosition,
+      value: formatDecimal(snapshot.averagePosition, 1),
+      delta: `${snapshot.positionDelta <= 0 ? '' : '+'}${snapshot.positionDelta.toFixed(1)} ${t.gscTab.posVsPrevPeriod}`,
       positive: snapshot.positionDelta <= 0,
       Icon: Trophy,
       iconWrap: 'bg-amber-50 text-amber-600 ring-amber-200/80',
@@ -530,10 +907,12 @@ export function SearchConsoleTab({
         <div className="flex items-start gap-2.5 text-sm">
           <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
           <p className="text-slate-700">
-            <span className="font-semibold text-slate-950">Données de démonstration</span>{' '}
-            pour <span className="font-mono text-slate-900">{report.domain}</span> — connectez
-            Google Search Console via OAuth 2.0 pour sélectionner vos sites vérifiés et
-            afficher vos 10 meilleurs mots-clés réels.
+            <span className="font-semibold text-slate-950">{t.gscTab.demoPrefix}</span>{' '}
+            {t.gscTab.demoMiddle}
+            <span dir="ltr" className="inline-block font-mono text-slate-900">
+              {report.domain}
+            </span>
+            {t.gscTab.demoSuffix}
           </p>
         </div>
 
@@ -541,15 +920,16 @@ export function SearchConsoleTab({
           type="button"
           onClick={onConnectGsc}
           aria-busy={isConnectingGsc}
+          data-testid="gsc-connect-btn"
           className="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 self-start rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs shadow-emerald-600/20 transition-colors hover:bg-emerald-700 whitespace-nowrap sm:self-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
         >
           {isConnectingGsc ? (
             <>
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              <span>Connexion Google…</span>
+              <span>{t.gscTab.connectingButton}</span>
             </>
           ) : (
-            <span>Connecter Google Search Console</span>
+            <span>{t.gscTab.connectButton}</span>
           )}
         </button>
       </div>
@@ -557,10 +937,23 @@ export function SearchConsoleTab({
       {gscError && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 bg-red-50/80 px-6 py-3.5 text-xs text-red-900 lg:px-8"
+          data-testid="gsc-disconnected-error"
+          className="flex flex-col gap-3 bg-red-50/85 px-6 py-3.5 text-xs text-red-900 sm:flex-row sm:items-center sm:justify-between lg:px-8"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
-          <span>{gscError}</span>
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+            <span>{gscError}</span>
+          </div>
+          {gscNeedsReconnect && (
+            <button
+              type="button"
+              onClick={onReconnectGsc}
+              className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap sm:self-auto"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t.gscTab.reconnectGoogle}</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -569,19 +962,21 @@ export function SearchConsoleTab({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="font-display text-base font-bold text-slate-950">
-              Performance de recherche Google (Aperçu)
+              {t.gscTab.previewHeading}
             </h3>
             <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-              {report.searchConsole.indexedPages.toLocaleString('fr-FR')} pages indexées ·{' '}
-              {report.searchConsole.excludedPages.toLocaleString('fr-FR')} exclues · Période :{' '}
-              {snapshot.periodLabel}
+              {t.gscTab.previewSummary(
+                report.searchConsole.indexedPages.toLocaleString(numberLocale),
+                report.searchConsole.excludedPages.toLocaleString(numberLocale),
+                localizedPeriodLabel,
+              )}
             </p>
           </div>
 
           <div
             className="inline-flex items-center gap-1 self-start rounded-xl border border-slate-200/80 bg-slate-100/90 p-1 sm:self-auto"
             role="group"
-            aria-label="Sélectionner la période Search Console"
+            aria-label={t.gscTab.periodAria}
           >
             {periodOptions.map((opt) => (
               <button
@@ -622,7 +1017,10 @@ export function SearchConsoleTab({
                     <Icon className="h-4 w-4" />
                   </span>
                 </div>
-                <p className="mt-3 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-950 sm:text-[26px]">
+                <p
+                  dir="ltr"
+                  className="mt-3 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-950 text-start sm:text-[26px]"
+                >
                   {card.value}
                 </p>
                 <p
@@ -643,28 +1041,32 @@ export function SearchConsoleTab({
             <div className="flex items-center gap-4">
               <span className="inline-flex items-center gap-2 font-semibold text-slate-900">
                 <span className="h-0.5 w-4 rounded-full bg-emerald-600" aria-hidden="true" />
-                Clics
+                {t.gscTab.legendClicks}
               </span>
               <span className="inline-flex items-center gap-2 font-medium text-slate-600">
                 <span
                   className="h-0.5 w-4 border-t-2 border-dashed border-slate-400"
                   aria-hidden="true"
                 />
-                Impressions (échelle relative)
+                {t.gscTab.legendImpressions}
               </span>
             </div>
             <div className="font-mono tabular-nums text-slate-700">
-              {activePoint.dateLabel} · {activePoint.clicks.toLocaleString('fr-FR')} clics ·{' '}
-              {activePoint.impressions.toLocaleString('fr-FR')} impressions
+              <span dir="ltr" className="inline-block">
+                {activePoint.dateLabel}
+              </span>{' '}
+              · {activePoint.clicks.toLocaleString(numberLocale)} {t.gscTab.clicksWord} ·{' '}
+              {activePoint.impressions.toLocaleString(numberLocale)}{' '}
+              {t.gscTab.impressionsWord}
             </div>
           </div>
 
-          <div className="mt-3 overflow-x-auto">
+          <div dir="ltr" className="mt-3 overflow-x-auto">
             <svg
               viewBox={`0 0 ${chartW} ${chartH}`}
               className="h-52 w-full min-w-[540px]"
               role="img"
-              aria-label={`Évolution des clics et impressions sur ${snapshot.periodLabel}`}
+              aria-label={`${t.gscTab.previewHeading} (${localizedPeriodLabel})`}
               onMouseLeave={() => setHoveredIdx(null)}
             >
               {[0, 0.5, 1].map((step) => {
@@ -762,7 +1164,7 @@ export function SearchConsoleTab({
           <div
             className="inline-flex items-center gap-1 self-start rounded-xl border border-slate-200/80 bg-slate-100/90 p-1"
             role="group"
-            aria-label="Choisir la vue de table Search Console"
+            aria-label={t.gscTab.tableViewAria}
           >
             <button
               type="button"
@@ -774,7 +1176,7 @@ export function SearchConsoleTab({
                   : 'text-slate-600 hover:text-slate-950'
               }`}
             >
-              Requêtes principales ({sortedDemoQueries.length})
+              {t.gscTab.viewQueries(sortedDemoQueries.length)}
             </button>
             <button
               type="button"
@@ -786,39 +1188,32 @@ export function SearchConsoleTab({
                   : 'text-slate-600 hover:text-slate-950'
               }`}
             >
-              Pages de destination ({sortedDemoPages.length})
+              {t.gscTab.viewPages(sortedDemoPages.length)}
             </button>
           </div>
 
-          <p className="text-xs text-slate-500">
-            Cliquez sur une colonne numérique pour trier
-          </p>
+          <p className="text-xs text-slate-500">{t.gscTab.sortHint}</p>
         </div>
 
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
+          <table className="w-full border-collapse text-start text-sm">
             <thead>
               <tr className="border-b border-slate-200/80 text-xs font-semibold text-slate-500">
-                <th scope="col" className="py-3 pr-4">
-                  {tableView === 'queries' ? 'Requête (Google)' : 'Chemin URL'}
+                <th scope="col" className="py-3 pe-4 text-start">
+                  {tableView === 'queries'
+                    ? t.gscTab.colQueryGoogle
+                    : t.gscTab.colUrlPath}
                 </th>
                 {tableView === 'queries' && (
-                  <th scope="col" className="py-3 px-4 whitespace-nowrap">
-                    Intention
+                  <th scope="col" className="py-3 px-4 text-start whitespace-nowrap">
+                    {t.gscTab.colIntent}
                   </th>
                 )}
-                {(
-                  [
-                    { key: 'clicks', label: 'Clics' },
-                    { key: 'impressions', label: 'Impressions' },
-                    { key: 'ctr', label: 'CTR' },
-                    { key: 'position', label: 'Position' },
-                  ] as Array<{ key: SortKey; label: string }>
-                ).map((col) => (
+                {numericColumns.map((col) => (
                   <th
                     key={col.key}
                     scope="col"
-                    className="py-3 pl-4 text-right whitespace-nowrap"
+                    className="py-3 ps-4 text-end whitespace-nowrap"
                   >
                     <button
                       type="button"
@@ -850,23 +1245,35 @@ export function SearchConsoleTab({
                       key={row.query}
                       className="transition-colors hover:bg-slate-50/80"
                     >
-                      <td className="py-3 pr-4 font-medium text-slate-950">
+                      <td className="py-3 pe-4 font-medium text-slate-950">
                         {row.query}
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">
-                        {row.intent}
+                        {t.gscTab.intents[row.intent] ?? row.intent}
                       </td>
-                      <td className="py-3 pl-4 text-right font-mono tabular-nums text-slate-950 whitespace-nowrap">
-                        {row.clicks.toLocaleString('fr-FR')}
+                      <td
+                        dir="ltr"
+                        className="py-3 ps-4 text-end font-mono tabular-nums text-slate-950 whitespace-nowrap"
+                      >
+                        {row.clicks.toLocaleString(numberLocale)}
                       </td>
-                      <td className="py-3 pl-4 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                        {row.impressions.toLocaleString('fr-FR')}
+                      <td
+                        dir="ltr"
+                        className="py-3 ps-4 text-end font-mono tabular-nums text-slate-600 whitespace-nowrap"
+                      >
+                        {row.impressions.toLocaleString(numberLocale)}
                       </td>
-                      <td className="py-3 pl-4 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
-                        {row.ctr.toFixed(2)} %
+                      <td
+                        dir="ltr"
+                        className="py-3 ps-4 text-end font-mono tabular-nums text-slate-700 whitespace-nowrap"
+                      >
+                        {formatDecimal(row.ctr, 2)} %
                       </td>
-                      <td className="py-3 pl-4 text-right font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
-                        {row.position.toFixed(1)}
+                      <td
+                        dir="ltr"
+                        className="py-3 ps-4 text-end font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap"
+                      >
+                        {formatDecimal(row.position, 1)}
                       </td>
                     </tr>
                   ))
@@ -875,20 +1282,35 @@ export function SearchConsoleTab({
                       key={row.path}
                       className="transition-colors hover:bg-slate-50/80"
                     >
-                      <td className="py-3 pr-4 font-mono text-xs font-medium text-slate-950">
+                      <td
+                        dir="ltr"
+                        className="py-3 pe-4 text-start font-mono text-xs font-medium text-slate-950"
+                      >
                         {row.path}
                       </td>
-                      <td className="py-3 pl-4 text-right font-mono tabular-nums text-slate-950 whitespace-nowrap">
-                        {row.clicks.toLocaleString('fr-FR')}
+                      <td
+                        dir="ltr"
+                        className="py-3 ps-4 text-end font-mono tabular-nums text-slate-950 whitespace-nowrap"
+                      >
+                        {row.clicks.toLocaleString(numberLocale)}
                       </td>
-                      <td className="py-3 pl-4 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                        {row.impressions.toLocaleString('fr-FR')}
+                      <td
+                        dir="ltr"
+                        className="py-3 ps-4 text-end font-mono tabular-nums text-slate-600 whitespace-nowrap"
+                      >
+                        {row.impressions.toLocaleString(numberLocale)}
                       </td>
-                      <td className="py-3 pl-4 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
-                        {row.ctr.toFixed(2)} %
+                      <td
+                        dir="ltr"
+                        className="py-3 ps-4 text-end font-mono tabular-nums text-slate-700 whitespace-nowrap"
+                      >
+                        {formatDecimal(row.ctr, 2)} %
                       </td>
-                      <td className="py-3 pl-4 text-right font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
-                        {row.position.toFixed(1)}
+                      <td
+                        dir="ltr"
+                        className="py-3 ps-4 text-end font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap"
+                      >
+                        {formatDecimal(row.position, 1)}
                       </td>
                     </tr>
                   ))}

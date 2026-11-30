@@ -41,12 +41,19 @@ export default function handler(
   }
 
   const pageSpeedKey = stripSurroundingQuotes(process.env.PAGESPEED_API_KEY ?? '');
-  const gscClientId = stripSurroundingQuotes(process.env.GOOGLE_OAUTH_CLIENT_ID ?? '');
+  const gscClientId = stripSurroundingQuotes(
+    process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_OAUTH_CLIENT_ID || '',
+  );
+  const gscClientSecret = stripSurroundingQuotes(
+    process.env.GOOGLE_CLIENT_SECRET ?? '',
+  );
 
-  // Never returns PAGESPEED_API_KEY — only a boolean status and the public OAuth Client ID.
+  // Never returns PAGESPEED_API_KEY or GOOGLE_CLIENT_SECRET — only boolean statuses and public OAuth Client ID.
   sendJson(res, 200, {
     pageSpeedServerConfigured: pageSpeedKey.length > 0,
     gscServerClientIdConfigured: gscClientId.length > 0,
     gscServerClientId: gscClientId,
+    gscOAuthCodeFlowConfigured:
+      gscClientId.length > 0 && gscClientSecret.length > 0,
   });
 }

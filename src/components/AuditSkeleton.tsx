@@ -1,13 +1,17 @@
+import { useLanguage } from '../i18n/LanguageContext';
+
 export function AuditSkeleton() {
+  const { t } = useLanguage();
+
   return (
     <div
       className="divide-y divide-slate-200/80 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04),0_8px_24px_rgba(15,23,42,0.03)]"
       aria-busy="true"
-      aria-label="Chargement des résultats de l'audit"
+      aria-label={t.results.loadingAuditAria}
     >
       {/* Top Gauge + Pillars Skeleton */}
       <div className="grid grid-cols-1 gap-8 p-6 lg:grid-cols-12 lg:items-center lg:p-8">
-        <div className="flex flex-col items-center justify-center gap-3 lg:col-span-3 lg:border-r lg:border-slate-200/80 lg:pr-8">
+        <div className="flex flex-col items-center justify-center gap-3 lg:col-span-3 lg:border-e lg:border-slate-200/80 lg:pe-8">
           <div className="skeleton-shimmer h-32 w-32 rounded-full" />
           <div className="skeleton-shimmer h-3.5 w-28 rounded-md" />
           <div className="skeleton-shimmer h-3 w-16 rounded-md" />

@@ -1,5 +1,6 @@
 import { ArrowRight, CheckCircle2, Globe, Loader2 } from 'lucide-react';
 import { type FormEvent, type RefObject, useEffect, useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 import { PRESET_STORES } from '../utils/auditEngine';
 
 interface AuditSearchSectionProps {
@@ -13,12 +14,6 @@ interface AuditSearchSectionProps {
   onSelectPreset: (url: string) => void;
 }
 
-const AUDIT_PROGRESS_STEPS = [
-  'Exploration HTML, balises MAD & FR/AR',
-  'Mesure Google PageSpeed Mobile 4G',
-  'Calcul du score SEO & recommandations',
-];
-
 export function AuditSearchSection({
   inputUrl,
   errorMessage,
@@ -29,6 +24,7 @@ export function AuditSearchSection({
   onSubmitAudit,
   onSelectPreset,
 }: AuditSearchSectionProps) {
+  const { t } = useLanguage();
   const [activeStepIdx, setActiveStepIdx] = useState(0);
 
   useEffect(() => {
@@ -47,6 +43,7 @@ export function AuditSearchSection({
     };
   }, [isAuditing]);
 
+  const progressSteps = t.hero.progressSteps;
   const progressPct = activeStepIdx === 0 ? 32 : activeStepIdx === 1 ? 68 : 92;
 
   return (
@@ -59,23 +56,22 @@ export function AuditSearchSection({
         <div className="text-center">
           <h1
             id="audit-hero-heading"
-            className="mx-auto max-w-3xl font-display text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl lg:text-[2.65rem] lg:leading-[1.12] [text-wrap:balance]"
+            className="mx-auto max-w-3xl font-display text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl lg:text-[2.65rem] lg:leading-[1.18] [text-wrap:balance]"
           >
-            L&apos;audit SEO &amp; Vitesse pensé pour le{' '}
+            {t.hero.titlePrefix}
             <span className="text-emerald-700">
-              <span className="whitespace-nowrap">E-commerce</span> au Maroc
+              <span className="whitespace-nowrap">{t.hero.titleHighlightMain}</span>
+              {t.hero.titleHighlightSuffix}
             </span>
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-[17px]">
-            Analysez vos balises produit en devise MAD, votre ciblage bilingue FR/AR, la
-            vitesse Mobile 4G et vos performances Google Search Console en un seul tableau de
-            bord.
+            {t.hero.subtitle}
           </p>
         </div>
 
         <form onSubmit={onSubmitAudit} noValidate className="mx-auto mt-8 max-w-3xl">
           <label htmlFor="store-url-input" className="sr-only">
-            URL de la boutique en ligne à auditer
+            {t.hero.inputLabel}
           </label>
 
           {/* Elevated SaaS Search Bar with Luminous Emerald Focus Glow */}
@@ -86,7 +82,7 @@ export function AuditSearchSection({
                 : 'border-slate-200/90 hover:border-slate-300 focus-within:border-emerald-600 focus-within:ring-4 focus-within:ring-emerald-500/15'
             }`}
           >
-            <div className="relative flex-1">
+            <div dir="ltr" className="relative flex-1">
               <Globe
                 className="pointer-events-none absolute top-1/2 left-3.5 h-5 w-5 -translate-y-1/2 text-slate-400"
                 aria-hidden="true"
@@ -98,12 +94,13 @@ export function AuditSearchSection({
                 type="url"
                 inputMode="url"
                 autoComplete="url"
-                placeholder="https://www.votre-boutique.com"
+                dir="ltr"
+                placeholder={t.hero.inputPlaceholder}
                 value={inputUrl}
                 onChange={(e) => onInputChange(e.target.value)}
                 aria-invalid={errorMessage ? 'true' : 'false'}
                 aria-describedby={errorMessage ? 'store-url-error' : undefined}
-                className="h-12 w-full rounded-xl bg-transparent pr-4 pl-11 font-mono text-sm text-slate-950 placeholder:font-sans placeholder:text-slate-400 focus:outline-none sm:h-[50px] sm:text-[15px]"
+                className="h-12 w-full rounded-xl bg-transparent pl-11 pr-4 text-left font-mono text-sm text-slate-950 placeholder:font-sans placeholder:text-slate-400 focus:outline-none sm:h-[50px] sm:text-[15px]"
               />
             </div>
 
@@ -115,12 +112,15 @@ export function AuditSearchSection({
               {isAuditing ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  <span>Analyse en cours…</span>
+                  <span>{t.hero.auditingButton}</span>
                 </>
               ) : (
                 <>
-                  <span>Lancer l&apos;audit</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  <span>{t.hero.submitButton}</span>
+                  <ArrowRight
+                    className="h-4 w-4 rtl:rotate-180"
+                    aria-hidden="true"
+                  />
                 </>
               )}
             </button>
@@ -130,7 +130,7 @@ export function AuditSearchSection({
             <p
               id="store-url-error"
               role="alert"
-              className="mt-2.5 pl-2 text-left text-sm font-medium text-red-700"
+              className="mt-2.5 ps-2 text-start text-sm font-medium text-red-700"
             >
               {errorMessage}
             </p>
@@ -145,11 +145,14 @@ export function AuditSearchSection({
             >
               <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-800">
                 <span className="inline-flex items-center gap-2">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" aria-hidden="true" />
-                  <span>{AUDIT_PROGRESS_STEPS[activeStepIdx]}…</span>
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin text-emerald-600"
+                    aria-hidden="true"
+                  />
+                  <span>{progressSteps[activeStepIdx]}…</span>
                 </span>
                 <span className="font-mono tabular-nums text-emerald-700">
-                  Étape {activeStepIdx + 1}/{AUDIT_PROGRESS_STEPS.length}
+                  {t.hero.stepCounter(activeStepIdx + 1, progressSteps.length)}
                 </span>
               </div>
 
@@ -161,7 +164,7 @@ export function AuditSearchSection({
               </div>
 
               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                {AUDIT_PROGRESS_STEPS.map((step, idx) => {
+                {progressSteps.map((step, idx) => {
                   const isDone = idx < activeStepIdx;
                   const isCurrent = idx === activeStepIdx;
                   return (
@@ -176,9 +179,15 @@ export function AuditSearchSection({
                       }`}
                     >
                       {isDone ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                        <CheckCircle2
+                          className="h-3.5 w-3.5 shrink-0 text-emerald-600"
+                          aria-hidden="true"
+                        />
                       ) : isCurrent ? (
-                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-600" aria-hidden="true" />
+                        <Loader2
+                          className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-600"
+                          aria-hidden="true"
+                        />
                       ) : (
                         <span
                           aria-hidden="true"
@@ -196,15 +205,15 @@ export function AuditSearchSection({
           {/* Quiet Unboxed Metadata & Test Store Shortcut */}
           <div className="mt-5 flex flex-col items-center justify-center gap-2 text-xs text-slate-500 sm:flex-row sm:flex-wrap sm:gap-x-4">
             <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
-              <span>Devise MAD &amp; Schema Product</span>
+              <span>{t.hero.capCurrency}</span>
               <span aria-hidden="true" className="text-slate-300">
                 ·
               </span>
-              <span>Ciblage FR/AR</span>
+              <span>{t.hero.capBilingual}</span>
               <span aria-hidden="true" className="text-slate-300">
                 ·
               </span>
-              <span>Vitesse Mobile 4G</span>
+              <span>{t.hero.capMobile}</span>
             </div>
 
             <span aria-hidden="true" className="hidden text-slate-300 sm:inline">
@@ -212,7 +221,7 @@ export function AuditSearchSection({
             </span>
 
             <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-              <span>Boutique de test :</span>
+              <span>{t.hero.testStoreLabel}</span>
               {PRESET_STORES.map((store, index) => {
                 const isCurrent = store.domain === currentDomain;
                 return (
@@ -224,6 +233,7 @@ export function AuditSearchSection({
                     )}
                     <button
                       type="button"
+                      dir="ltr"
                       onClick={() => onSelectPreset(store.url)}
                       className={`cursor-pointer font-mono transition-colors underline-offset-4 hover:text-emerald-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${
                         isCurrent

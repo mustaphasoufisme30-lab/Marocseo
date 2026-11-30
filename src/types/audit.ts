@@ -160,6 +160,34 @@ export interface GscLiveQueryRow {
   position: number;
 }
 
+export interface GscLivePageRow {
+  page: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+}
+
+export interface GscLiveQueryPageRow {
+  query: string;
+  page: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+}
+
+export interface GscLiveIssue {
+  id: string;
+  type: 'low_ctr' | 'page_two' | 'zero_clicks';
+  severity: 'critique' | 'ameliorer';
+  target: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+}
+
 export interface GscLiveAnalytics {
   siteUrl: string;
   startDate: string;
@@ -169,6 +197,9 @@ export interface GscLiveAnalytics {
   averageCtr: number;
   averagePosition: number;
   topQueries: GscLiveQueryRow[];
+  topPages?: GscLivePageRow[];
+  queryPageRows?: GscLiveQueryPageRow[];
+  issues?: GscLiveIssue[];
 }
 
 export interface UrlValidationResult {

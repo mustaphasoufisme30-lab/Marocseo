@@ -9,6 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useLanguage } from '../i18n/LanguageContext';
 import {
   computeSeoHistorySummary,
   type SeoScoreHistoryEntry,
@@ -29,6 +30,7 @@ interface CustomTooltipProps {
 }
 
 function ScoreHistoryTooltip({ active, payload }: CustomTooltipProps) {
+  const { t, dir } = useLanguage();
   if (!active || !payload || payload.length === 0) return null;
   const entry = payload[0]?.payload;
   if (!entry) return null;
@@ -41,19 +43,32 @@ function ScoreHistoryTooltip({ active, payload }: CustomTooltipProps) {
         : 'text-red-700';
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 shadow-md">
+    <div
+      dir={dir}
+      className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-start shadow-md"
+    >
       <p className="text-xs font-medium text-slate-500">
-        {entry.dateLabel}
-        {entry.timeLabel ? ` à ${entry.timeLabel}` : ''}
+        <span dir="ltr" className="inline-block">
+          {entry.dateLabel}
+        </span>
+        {entry.timeLabel ? ` ${t.historyChart.tooltipAt} ` : ''}
+        {entry.timeLabel && (
+          <span dir="ltr" className="inline-block">
+            {entry.timeLabel}
+          </span>
+        )}
       </p>
-      <p className={`mt-1 font-mono text-base font-bold tabular-nums ${scoreTone}`}>
+      <p
+        dir="ltr"
+        className={`mt-1 font-mono text-base font-bold tabular-nums ${scoreTone}`}
+      >
         {entry.score}
         <span className="text-xs font-normal text-slate-400"> / 100</span>
       </p>
       <p className="mt-0.5 text-[11px] text-slate-500">
         {entry.crawlStatus === 'blocked'
-          ? 'Score partiel (accès bloqué)'
-          : 'Analyse SEO directe'}
+          ? t.historyChart.tooltipBlocked
+          : t.historyChart.tooltipLive}
       </p>
     </div>
   );
@@ -64,6 +79,7 @@ export function SeoScoreHistoryChart({
   entries,
   onClearHistory,
 }: SeoScoreHistoryChartProps) {
+  const { t } = useLanguage();
   const summary = computeSeoHistorySummary(entries);
 
   const deltaColor =
@@ -92,18 +108,20 @@ export function SeoScoreHistoryChart({
             id="seo-history-chart-heading"
             className="font-display text-base font-bold text-slate-950"
           >
-            Évolution du score SEO
+            {t.historyChart.heading}
           </h3>
           <p className="mt-0.5 text-xs text-slate-500">
-            Historique enregistré localement pour{' '}
-            <span className="font-mono font-medium text-slate-800">{domain}</span>
+            {t.historyChart.subtitlePrefix}
+            <span dir="ltr" className="inline-block font-mono font-medium text-slate-800">
+              {domain}
+            </span>
           </p>
         </div>
 
         {summary.count > 0 && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
             <span className="font-mono tabular-nums text-slate-600">
-              {summary.count} audit{summary.count > 1 ? 's' : ''}
+              {t.historyChart.auditsCount(summary.count)}
             </span>
             {summary.bestScore !== null && (
               <>
@@ -111,8 +129,11 @@ export function SeoScoreHistoryChart({
                   ·
                 </span>
                 <span className="text-slate-600">
-                  Meilleur :{' '}
-                  <span className="font-mono font-semibold tabular-nums text-slate-900">
+                  {t.historyChart.bestLabel}{' '}
+                  <span
+                    dir="ltr"
+                    className="inline-block font-mono font-semibold tabular-nums text-slate-900"
+                  >
                     {summary.bestScore}/100
                   </span>
                 </span>
@@ -124,6 +145,7 @@ export function SeoScoreHistoryChart({
                   ·
                 </span>
                 <span
+                  dir="ltr"
                   className={`inline-flex items-center gap-1 font-mono font-semibold tabular-nums ${deltaColor}`}
                 >
                   <DeltaIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -144,7 +166,7 @@ export function SeoScoreHistoryChart({
                 className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
               >
                 <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Effacer</span>
+                <span>{t.historyChart.clearButton}</span>
               </button>
             )}
           </div>
@@ -154,18 +176,17 @@ export function SeoScoreHistoryChart({
       {entries.length === 0 ? (
         <div className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-5 py-7 text-center">
           <p className="text-sm font-medium text-slate-800">
-            Aucun historique enregistré pour ce domaine
+            {t.historyChart.emptyTitle}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Lancez un audit ci-dessus pour sauvegarder le score SEO et suivre son évolution au fil du temps.
-          </p>
+          <p className="mt-1 text-xs text-slate-500">{t.historyChart.emptySubtitle}</p>
         </div>
       ) : (
         <div className="mt-5">
           <div
+            dir="ltr"
             className="h-56 w-full sm:h-64"
             role="img"
-            aria-label={`Graphique linéaire de l'évolution du score SEO pour ${domain} sur ${entries.length} audit(s)`}
+            aria-label={t.historyChart.chartAria(domain, entries.length)}
           >
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
@@ -202,7 +223,7 @@ export function SeoScoreHistoryChart({
                 <Line
                   type="monotone"
                   dataKey="score"
-                  name="Score SEO"
+                  name={t.nav.seoScore}
                   stroke="#059669"
                   strokeWidth={2.5}
                   dot={{
@@ -225,9 +246,11 @@ export function SeoScoreHistoryChart({
 
           {entries.length === 1 && (
             <p className="mt-3 text-xs text-slate-500">
-              Premier audit enregistré pour{' '}
-              <span className="font-mono text-slate-700">{domain}</span>. Relancez un
-              audit après vos optimisations pour visualiser la courbe de progression.
+              {t.historyChart.singlePointPrefix}
+              <span dir="ltr" className="inline-block font-mono text-slate-700">
+                {domain}
+              </span>
+              {t.historyChart.singlePointSuffix}
             </p>
           )}
         </div>

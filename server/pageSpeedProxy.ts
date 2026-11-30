@@ -14,6 +14,7 @@ export interface ServerConfigStatus {
   pageSpeedServerConfigured: boolean;
   gscServerClientIdConfigured: boolean;
   gscServerClientId: string;
+  gscOAuthCodeFlowConfigured: boolean;
 }
 
 export interface PageSpeedProxySuccess {
@@ -64,12 +65,17 @@ export function getServerConfigStatus(
   env: Record<string, string | undefined> = process.env,
 ): ServerConfigStatus {
   const pageSpeedKey = stripSurroundingQuotes(env.PAGESPEED_API_KEY ?? '');
-  const gscClientId = stripSurroundingQuotes(env.GOOGLE_OAUTH_CLIENT_ID ?? '');
+  const gscClientId = stripSurroundingQuotes(
+    env.GOOGLE_CLIENT_ID || env.GOOGLE_OAUTH_CLIENT_ID || '',
+  );
+  const gscClientSecret = stripSurroundingQuotes(env.GOOGLE_CLIENT_SECRET ?? '');
 
   return {
     pageSpeedServerConfigured: pageSpeedKey.length > 0,
     gscServerClientIdConfigured: gscClientId.length > 0,
     gscServerClientId: gscClientId,
+    gscOAuthCodeFlowConfigured:
+      gscClientId.length > 0 && gscClientSecret.length > 0,
   };
 }
 

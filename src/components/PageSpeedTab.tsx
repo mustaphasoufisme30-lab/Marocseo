@@ -13,6 +13,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
+import { translateOpportunity, translateVital } from '../i18n/translations';
 import type {
   AuditReport,
   CheckSeverity,
@@ -27,10 +29,9 @@ interface PageSpeedTabProps {
   onRequestStrategyAudit?: (strategy: DeviceStrategy) => void;
 }
 
-const VITAL_STATUS: Record<
+const VITAL_STATUS_STYLE: Record<
   CheckSeverity,
   {
-    label: string;
     textClass: string;
     iconBgClass: string;
     iconColorClass: string;
@@ -39,7 +40,6 @@ const VITAL_STATUS: Record<
   }
 > = {
   conforme: {
-    label: 'Bon',
     textClass: 'text-emerald-700',
     iconBgClass: 'bg-emerald-50 ring-emerald-200/70',
     iconColorClass: 'text-emerald-600',
@@ -47,7 +47,6 @@ const VITAL_STATUS: Record<
     Icon: CheckCircle2,
   },
   ameliorer: {
-    label: 'À améliorer',
     textClass: 'text-amber-700',
     iconBgClass: 'bg-amber-50 ring-amber-200/80',
     iconColorClass: 'text-amber-600',
@@ -55,7 +54,6 @@ const VITAL_STATUS: Record<
     Icon: AlertTriangle,
   },
   critique: {
-    label: 'Lent',
     textClass: 'text-red-700',
     iconBgClass: 'bg-red-50 ring-red-200/70',
     iconColorClass: 'text-red-600',
@@ -76,28 +74,12 @@ interface CoreVitalGaugeConfig {
   goodMax: number;
   needsMax: number;
   scaleMax: number;
-  scaleHint: string;
 }
 
 const CORE_VITAL_GAUGE: Record<'LCP' | 'CLS' | 'INP', CoreVitalGaugeConfig> = {
-  LCP: {
-    goodMax: 2.5,
-    needsMax: 4.0,
-    scaleMax: 5.5,
-    scaleHint: 'Bon ≤ 2,5 s · À améliorer ≤ 4,0 s · Lent > 4,0 s',
-  },
-  CLS: {
-    goodMax: 0.1,
-    needsMax: 0.25,
-    scaleMax: 0.38,
-    scaleHint: 'Bon ≤ 0,10 · À améliorer ≤ 0,25 · Lent > 0,25',
-  },
-  INP: {
-    goodMax: 200,
-    needsMax: 500,
-    scaleMax: 680,
-    scaleHint: 'Bon ≤ 200 ms · À améliorer ≤ 500 ms · Lent > 500 ms',
-  },
+  LCP: { goodMax: 2.5, needsMax: 4.0, scaleMax: 5.5 },
+  CLS: { goodMax: 0.1, needsMax: 0.25, scaleMax: 0.38 },
+  INP: { goodMax: 200, needsMax: 500, scaleMax: 680 },
 };
 
 function computeMarkerPercent(vital: WebVitalMetric): number {
@@ -112,6 +94,7 @@ export function PageSpeedTab({
   loadingStrategy = null,
   onRequestStrategyAudit,
 }: PageSpeedTabProps) {
+  const { lang, t } = useLanguage();
   const [device, setDevice] = useState<DeviceStrategy>('mobile');
 
   useEffect(() => {
@@ -144,10 +127,16 @@ export function PageSpeedTab({
 
   const originLabel =
     profile.vitalsOrigin === 'crux'
-      ? 'Données terrain utilisateurs (CrUX)'
+      ? t.pageSpeedTab.originCrux
       : profile.vitalsOrigin === 'lighthouse'
-        ? 'Mesures de laboratoire (Lighthouse)'
-        : 'Jeu de données de démonstration';
+        ? t.pageSpeedTab.originLighthouse
+        : t.pageSpeedTab.originDemo;
+
+  const getStatusLabel = (status: CheckSeverity): string => {
+    if (status === 'conforme') return t.pageSpeedTab.statusGood;
+    if (status === 'ameliorer') return t.pageSpeedTab.statusImprove;
+    return t.pageSpeedTab.statusSlow;
+  };
 
   return (
     <div className="divide-y divide-slate-200/80">
@@ -164,11 +153,12 @@ export function PageSpeedTab({
             />
             <div>
               <p className="font-semibold text-red-950">
-                Échec de l&apos;appel Google PageSpeed Insights (strategy={device})
+                {t.pageSpeedTab.errorHeading(device)}
               </p>
               <p className="mt-0.5 text-xs text-red-900/90">
-                {profile.apiError ??
-                  'Vérifiez la variable serveur PAGESPEED_API_KEY ou réessayez.'}
+                {lang === 'fr'
+                  ? (profile.apiError ?? t.pageSpeedTab.errorFallback)
+                  : t.pageSpeedTab.errorFallback}
               </p>
             </div>
           </div>
@@ -185,7 +175,7 @@ export function PageSpeedTab({
                   className={`h-3.5 w-3.5 ${isFetchingCurrent ? 'animate-spin' : ''}`}
                   aria-hidden="true"
                 />
-                <span>Réessayer</span>
+                <span>{t.pageSpeedTab.retry}</span>
               </button>
             )}
           </div>
@@ -200,12 +190,14 @@ export function PageSpeedTab({
                   aria-hidden="true"
                 />
                 <span className="font-semibold text-slate-900">
-                  API Google PageSpeed Insights v5
+                  {t.pageSpeedTab.apiLabel}
                 </span>
                 <span className="text-slate-300" aria-hidden="true">
                   ·
                 </span>
-                <span className="font-mono text-slate-700">strategy={device}</span>
+                <span dir="ltr" className="inline-block font-mono text-slate-700">
+                  strategy={device}
+                </span>
                 <span className="text-slate-300" aria-hidden="true">
                   ·
                 </span>
@@ -213,9 +205,11 @@ export function PageSpeedTab({
               </>
             ) : (
               <span>
-                Mode par défaut{' '}
-                <span className="font-mono text-slate-800">strategy={device}</span> ·{' '}
-                {originLabel}
+                {t.pageSpeedTab.defaultModeLabel}{' '}
+                <span dir="ltr" className="inline-block font-mono text-slate-800">
+                  strategy={device}
+                </span>{' '}
+                · {originLabel}
               </span>
             )}
           </div>
@@ -230,15 +224,15 @@ export function PageSpeedTab({
               {isFetchingCurrent ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  <span>Mesure Google en cours…</span>
+                  <span>{t.pageSpeedTab.measuringLive}</span>
                 </>
               ) : (
                 <>
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>
                     {profile.source === 'live'
-                      ? 'Actualiser PageSpeed'
-                      : `Mesurer en direct (${device})`}
+                      ? t.pageSpeedTab.refreshPsi
+                      : t.pageSpeedTab.measureLive(device)}
                   </span>
                 </>
               )}
@@ -252,19 +246,19 @@ export function PageSpeedTab({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="font-display text-base font-bold text-slate-950">
-              Scores Google PageSpeed Insights
+              {t.pageSpeedTab.scoresHeading}
             </h3>
             <p className="mt-0.5 text-sm text-slate-600">
               {device === 'mobile'
-                ? 'Mode Mobile par défaut (strategy=mobile) — priorité au trafic e-commerce Mobile 4G.'
-                : 'Mode Ordinateur de bureau (strategy=desktop) — connexion haut débit / fibre.'}
+                ? t.pageSpeedTab.mobileDesc
+                : t.pageSpeedTab.desktopDesc}
             </p>
           </div>
 
           <div
             className="inline-flex items-center gap-1 self-start rounded-xl border border-slate-200/80 bg-slate-100/90 p-1 sm:self-auto"
             role="group"
-            aria-label="Choisir l'appareil pour les mesures PageSpeed"
+            aria-label={t.pageSpeedTab.deviceGroupAria}
           >
             <button
               type="button"
@@ -277,7 +271,7 @@ export function PageSpeedTab({
               }`}
             >
               <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Mobile 4G</span>
+              <span>{t.pageSpeedTab.mobileLabel}</span>
             </button>
             <button
               type="button"
@@ -290,7 +284,7 @@ export function PageSpeedTab({
               }`}
             >
               <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Desktop</span>
+              <span>{t.pageSpeedTab.desktopLabel}</span>
             </button>
           </div>
         </div>
@@ -302,32 +296,32 @@ export function PageSpeedTab({
           >
             <Loader2 className="h-6 w-6 animate-spin text-emerald-600" aria-hidden="true" />
             <span className="font-medium text-slate-800">
-              Interrogation de l&apos;API Google PageSpeed Insights (strategy={device})…
+              {t.pageSpeedTab.fetchingMessage(device)}
             </span>
           </div>
         ) : (
           <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
-            <div className="flex justify-center lg:col-span-4 lg:border-r lg:border-slate-200/80 lg:pr-8">
+            <div className="flex justify-center lg:col-span-4 lg:border-e lg:border-slate-200/80 lg:pe-8">
               <ScoreRing
                 score={profile.performanceScore}
-                label="Performance PageSpeed"
+                label={t.pageSpeedTab.gaugePerformance}
                 size="lg"
               />
             </div>
             <div className="grid grid-cols-3 gap-3 sm:gap-6 lg:col-span-8">
               <ScoreRing
                 score={profile.accessibilityScore}
-                label="Accessibilité"
+                label={t.pageSpeedTab.gaugeAccessibility}
                 size="sm"
               />
               <ScoreRing
                 score={profile.bestPracticesScore}
-                label="Bonnes pratiques"
+                label={t.pageSpeedTab.gaugeBestPractices}
                 size="sm"
               />
               <ScoreRing
                 score={profile.seoTechnicalScore}
-                label="SEO technique"
+                label={t.pageSpeedTab.gaugeSeoTech}
                 size="sm"
               />
             </div>
@@ -340,37 +334,40 @@ export function PageSpeedTab({
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h3 className="font-display text-base font-bold text-slate-950">
-              Core Web Vitals — LCP, CLS et INP ({device === 'mobile' ? 'Mobile' : 'Desktop'})
+              {t.pageSpeedTab.cwvHeading(device)}
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
-              Indicateurs officiels Google Page Experience · {originLabel}
+              {t.pageSpeedTab.cwvSubtitlePrefix}
+              {originLabel}
             </p>
           </div>
           <div className="flex items-center gap-4 text-xs font-semibold text-slate-600">
             <span className="inline-flex items-center gap-1 text-emerald-700">
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Bon
+              {t.pageSpeedTab.statusGood}
             </span>
             <span className="inline-flex items-center gap-1 text-amber-700">
               <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-              À améliorer
+              {t.pageSpeedTab.statusImprove}
             </span>
             <span className="inline-flex items-center gap-1 text-red-700">
               <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-              Lent
+              {t.pageSpeedTab.statusSlow}
             </span>
           </div>
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
           {coreVitals.map((vital) => {
-            const meta = VITAL_STATUS[vital.status];
-            const StatusIcon = meta.Icon;
+            const style = VITAL_STATUS_STYLE[vital.status];
+            const StatusIcon = style.Icon;
             const MetricIcon = VITAL_METRIC_ICON[vital.id] ?? Clock;
-            const gauge =
+            const localizedVital = translateVital(vital, lang);
+            const gaugeKey =
               vital.id === 'LCP' || vital.id === 'CLS' || vital.id === 'INP'
-                ? CORE_VITAL_GAUGE[vital.id]
+                ? vital.id
                 : null;
+            const gauge = gaugeKey ? CORE_VITAL_GAUGE[gaugeKey] : null;
             const goodPct = gauge ? Math.round((gauge.goodMax / gauge.scaleMax) * 100) : 45;
             const needsPct = gauge
               ? Math.round(((gauge.needsMax - gauge.goodMax) / gauge.scaleMax) * 100)
@@ -385,55 +382,65 @@ export function PageSpeedTab({
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <span
                         aria-hidden="true"
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 ${meta.iconBgClass}`}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 ${style.iconBgClass}`}
                       >
-                        <MetricIcon className={`h-4 w-4 ${meta.iconColorClass}`} />
+                        <MetricIcon className={`h-4 w-4 ${style.iconColorClass}`} />
                       </span>
                       <div className="min-w-0">
-                        <p className="font-mono text-xs font-bold tracking-tight text-slate-900">
+                        <p
+                          dir="ltr"
+                          className="font-mono text-xs font-bold tracking-tight text-slate-900 text-start"
+                        >
                           {vital.id}
                         </p>
-                        <p className="truncate text-xs text-slate-500">{vital.name}</p>
+                        <p dir="ltr" className="truncate text-xs text-slate-500 text-start">
+                          {vital.name}
+                        </p>
                       </div>
                     </div>
 
                     <span
-                      className={`inline-flex shrink-0 items-center gap-1 text-xs font-semibold ${meta.textClass}`}
+                      className={`inline-flex shrink-0 items-center gap-1 text-xs font-semibold ${style.textClass}`}
                     >
                       <StatusIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>{meta.label}</span>
+                      <span>{getStatusLabel(vital.status)}</span>
                     </span>
                   </div>
 
-                  <p className="mt-4 font-mono text-3xl font-bold tracking-tight tabular-nums text-slate-950">
+                  <p
+                    dir="ltr"
+                    className="mt-4 font-mono text-3xl font-bold tracking-tight tabular-nums text-slate-950 text-start"
+                  >
                     {vital.valueDisplay}
                   </p>
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                    {vital.description}
+                    {localizedVital.description}
                   </p>
                 </div>
 
-                {gauge && (
+                {gauge && gaugeKey && (
                   <div className="mt-5 border-t border-slate-100 pt-3.5">
-                    <div
-                      className="relative flex h-2 w-full overflow-hidden rounded-full bg-slate-100"
-                      aria-hidden="true"
-                    >
-                      <div style={{ width: `${goodPct}%` }} className="bg-emerald-500" />
-                      <div style={{ width: `${needsPct}%` }} className="bg-amber-400" />
-                      <div style={{ width: `${slowPct}%` }} className="bg-red-500" />
-                    </div>
-                    <div className="relative h-3.5" aria-hidden="true">
-                      <span
-                        style={{ left: `calc(${markerPct}% - 5px)` }}
-                        className={`absolute top-1 h-2.5 w-2.5 rounded-full border-2 border-white shadow-xs ${meta.barDotClass}`}
-                      />
+                    <div dir="ltr">
+                      <div
+                        className="relative flex h-2 w-full overflow-hidden rounded-full bg-slate-100"
+                        aria-hidden="true"
+                      >
+                        <div style={{ width: `${goodPct}%` }} className="bg-emerald-500" />
+                        <div style={{ width: `${needsPct}%` }} className="bg-amber-400" />
+                        <div style={{ width: `${slowPct}%` }} className="bg-red-500" />
+                      </div>
+                      <div className="relative h-3.5" aria-hidden="true">
+                        <span
+                          style={{ left: `calc(${markerPct}% - 5px)` }}
+                          className={`absolute top-1 h-2.5 w-2.5 rounded-full border-2 border-white shadow-xs ${style.barDotClass}`}
+                        />
+                      </div>
                     </div>
                     <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                      {gauge.scaleHint}
+                      {t.pageSpeedTab.scaleHints[gaugeKey]}
                     </p>
                   </div>
                 )}
@@ -446,39 +453,43 @@ export function PageSpeedTab({
         {secondaryVitals.length > 0 && (
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             {secondaryVitals.map((vital) => {
-              const meta = VITAL_STATUS[vital.status];
-              const StatusIcon = meta.Icon;
+              const style = VITAL_STATUS_STYLE[vital.status];
+              const StatusIcon = style.Icon;
               const MetricIcon = VITAL_METRIC_ICON[vital.id] ?? Server;
+              const localizedVital = translateVital(vital, lang);
               return (
                 <div
                   key={vital.id}
                   className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex min-w-0 items-center gap-3">
                     <span
                       aria-hidden="true"
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 ${meta.iconBgClass}`}
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 ${style.iconBgClass}`}
                     >
-                      <MetricIcon className={`h-4 w-4 ${meta.iconColorClass}`} />
+                      <MetricIcon className={`h-4 w-4 ${style.iconColorClass}`} />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-900 truncate">
+                      <p dir="ltr" className="truncate text-xs font-semibold text-slate-900 text-start">
                         {vital.id} · {vital.name}
                       </p>
                       <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                        {vital.thresholdLabel}
+                        {localizedVital.thresholdLabel}
                       </p>
                     </div>
                   </div>
-                  <div className="shrink-0 text-right">
-                    <p className="font-mono text-xl font-bold tabular-nums text-slate-950">
+                  <div className="shrink-0 text-end">
+                    <p
+                      dir="ltr"
+                      className="font-mono text-xl font-bold tabular-nums text-slate-950"
+                    >
                       {vital.valueDisplay}
                     </p>
                     <span
-                      className={`inline-flex items-center gap-1 text-xs font-semibold ${meta.textClass}`}
+                      className={`inline-flex items-center gap-1 text-xs font-semibold ${style.textClass}`}
                     >
                       <StatusIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      {meta.label}
+                      {getStatusLabel(vital.status)}
                     </span>
                   </div>
                 </div>
@@ -492,49 +503,55 @@ export function PageSpeedTab({
       <div className="p-6 lg:p-8">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="font-display text-base font-bold text-slate-950">
-            Opportunités d&apos;accélération prioritaires
+            {t.pageSpeedTab.opportunitiesHeading}
           </h3>
           <p className="text-xs text-slate-500 tabular-nums">
-            {profile.opportunities.length} optimisations identifiées
+            {t.pageSpeedTab.opportunitiesCount(profile.opportunities.length)}
           </p>
         </div>
 
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
+          <table className="w-full border-collapse text-start text-sm">
             <thead>
               <tr className="border-b border-slate-200/80 text-xs font-semibold text-slate-500">
-                <th scope="col" className="py-3 pr-4">
-                  Opportunité
+                <th scope="col" className="py-3 pe-4 text-start">
+                  {t.pageSpeedTab.colOpportunity}
                 </th>
-                <th scope="col" className="py-3 px-4 whitespace-nowrap">
-                  Priorité
+                <th scope="col" className="py-3 px-4 text-start whitespace-nowrap">
+                  {t.pageSpeedTab.colPriority}
                 </th>
-                <th scope="col" className="py-3 pl-4 text-right whitespace-nowrap">
-                  Gain estimé
+                <th scope="col" className="py-3 ps-4 text-end whitespace-nowrap">
+                  {t.pageSpeedTab.colSavings}
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70">
               {profile.opportunities.map((opp) => {
+                const localizedOpp = translateOpportunity(opp, lang);
                 const priorityClass =
                   opp.priority === 'Haute'
                     ? 'text-red-700'
                     : opp.priority === 'Moyenne'
                       ? 'text-amber-700'
                       : 'text-slate-600';
+                const priorityLabel =
+                  t.pageSpeedTab.priorities[opp.priority] ?? opp.priority;
 
                 return (
                   <tr key={opp.id} className="transition-colors hover:bg-slate-50/80">
-                    <td className="py-3.5 pr-4 align-top">
-                      <p className="font-semibold text-slate-950">{opp.title}</p>
-                      <p className="mt-0.5 text-xs text-slate-600">{opp.detail}</p>
+                    <td className="py-3.5 pe-4 align-top">
+                      <p className="font-semibold text-slate-950">{localizedOpp.title}</p>
+                      <p className="mt-0.5 text-xs text-slate-600">{localizedOpp.detail}</p>
                     </td>
                     <td
                       className={`py-3.5 px-4 align-top text-xs font-semibold whitespace-nowrap ${priorityClass}`}
                     >
-                      {opp.priority}
+                      {priorityLabel}
                     </td>
-                    <td className="py-3.5 pl-4 align-top text-right font-mono text-sm font-semibold tabular-nums text-emerald-700 whitespace-nowrap">
+                    <td
+                      dir="ltr"
+                      className="py-3.5 ps-4 align-top text-end font-mono text-sm font-semibold tabular-nums text-emerald-700 whitespace-nowrap"
+                    >
                       {opp.savingsDisplay}
                     </td>
                   </tr>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface ScoreRingProps {
   score: number;
@@ -11,7 +12,7 @@ export function getScoreTone(score: number): {
   trackClass: string;
   fillHaloClass: string;
   textClass: string;
-  verdict: string;
+  verdictKey: 'optimal' | 'improve' | 'critical';
 } {
   if (score >= 80) {
     return {
@@ -19,7 +20,7 @@ export function getScoreTone(score: number): {
       trackClass: 'stroke-emerald-100',
       fillHaloClass: 'fill-emerald-50/45',
       textClass: 'text-emerald-700',
-      verdict: 'Optimal',
+      verdictKey: 'optimal',
     };
   }
   if (score >= 50) {
@@ -28,7 +29,7 @@ export function getScoreTone(score: number): {
       trackClass: 'stroke-amber-100',
       fillHaloClass: 'fill-amber-50/45',
       textClass: 'text-amber-700',
-      verdict: 'À améliorer',
+      verdictKey: 'improve',
     };
   }
   return {
@@ -36,11 +37,12 @@ export function getScoreTone(score: number): {
     trackClass: 'stroke-red-100',
     fillHaloClass: 'fill-red-50/45',
     textClass: 'text-red-700',
-    verdict: 'Critique',
+    verdictKey: 'critical',
   };
 }
 
 export function ScoreRing({ score, label, size = 'lg' }: ScoreRingProps) {
+  const { t } = useLanguage();
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
   const [displayedScore, setDisplayedScore] = useState<number>(() => {
     if (
@@ -75,6 +77,7 @@ export function ScoreRing({ score, label, size = 'lg' }: ScoreRingProps) {
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (displayedScore / 100) * circumference;
   const tone = getScoreTone(clamped);
+  const verdict = t.scoreRing[tone.verdictKey];
 
   return (
     <div className="flex flex-col items-center">
@@ -85,16 +88,14 @@ export function ScoreRing({ score, label, size = 'lg' }: ScoreRingProps) {
           viewBox={`0 0 ${box} ${box}`}
           className="-rotate-90 drop-shadow-[0_1px_2px_rgba(15,23,42,0.05)]"
           role="img"
-          aria-label={`${label} : ${clamped} sur 100 (${tone.verdict})`}
+          aria-label={t.scoreRing.ariaLabel(label, clamped, verdict)}
         >
-          {/* Soft inner halo */}
           <circle
             cx={center}
             cy={center}
             r={radius - strokeWidth / 2}
             className={tone.fillHaloClass}
           />
-          {/* Background track ring */}
           <circle
             cx={center}
             cy={center}
@@ -103,7 +104,6 @@ export function ScoreRing({ score, label, size = 'lg' }: ScoreRingProps) {
             className={tone.trackClass}
             strokeWidth={strokeWidth}
           />
-          {/* Animated progress arc */}
           <circle
             cx={center}
             cy={center}
@@ -118,6 +118,7 @@ export function ScoreRing({ score, label, size = 'lg' }: ScoreRingProps) {
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
           <span
+            dir="ltr"
             className={`font-mono font-bold tracking-tight tabular-nums text-slate-950 ${
               size === 'lg' ? 'text-4xl leading-none' : 'text-xl leading-none'
             }`}
@@ -126,7 +127,7 @@ export function ScoreRing({ score, label, size = 'lg' }: ScoreRingProps) {
           </span>
           {size === 'lg' && (
             <span className="mt-1 text-[11px] font-medium text-slate-500">
-              sur 100
+              {t.scoreRing.outOf100}
             </span>
           )}
         </div>
@@ -141,7 +142,7 @@ export function ScoreRing({ score, label, size = 'lg' }: ScoreRingProps) {
           {label}
         </p>
         <p className={`mt-0.5 text-xs font-semibold ${tone.textClass}`}>
-          {tone.verdict}
+          {verdict}
         </p>
       </div>
     </div>

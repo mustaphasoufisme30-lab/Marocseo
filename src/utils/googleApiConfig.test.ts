@@ -182,7 +182,7 @@ test('initiateGoogleSearchConsoleAuth reads OAuth Client ID exclusively from ser
   assert.equal(missing.ok, false);
   if (!missing.ok) {
     assert.equal(missing.missingCredential, 'gsc');
-    assert.ok(missing.error.includes('GOOGLE_OAUTH_CLIENT_ID'));
+    assert.ok(missing.error.includes('GOOGLE_CLIENT_ID'));
   }
 
   const fromServer = initiateGoogleSearchConsoleAuth({

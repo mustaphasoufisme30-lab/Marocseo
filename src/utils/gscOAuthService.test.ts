@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import {
   buildGscSearchAnalyticsUrl,
   extractDomainFromSiteUrl,
+  fetchGscAnalyticsFromServer,
   fetchGscSearchAnalytics28d,
+  fetchGscSitesFromServer,
   fetchGscVerifiedSites,
   getLast28DaysRange,
+  GscApiError,
   GSC_OAUTH_SCOPE,
   GSC_SITES_ENDPOINT,
   requestGscAccessToken,
@@ -18,7 +21,7 @@ test('getLast28DaysRange returns exact 28-day ISO date range', () => {
   assert.equal(range.startDate, '2026-10-31');
 });
 
-test('requestGscAccessToken initializes GIS tokenClient with webmasters.readonly scope, select_account prompt, and returns access_token', async () => {
+test('requestGscAccessToken initializes GIS tokenClient with webmasters.readonly scope, consent prompt, verifies scope, and returns access_token', async () => {
   let capturedClientId = '';
   let capturedScope = '';
   let capturedPrompt: string | undefined;
@@ -49,7 +52,7 @@ test('requestGscAccessToken initializes GIS tokenClient with webmasters.readonly
 
   // Must trigger requestAccessToken synchronously to preserve browser user gesture
   assert.equal(requestCalled, true);
-  assert.equal(capturedPrompt, 'select_account');
+  assert.equal(capturedPrompt, 'consent');
 
   const result = await promise;
   assert.equal(capturedClientId, '123456-test.apps.googleusercontent.com');
@@ -58,6 +61,27 @@ test('requestGscAccessToken initializes GIS tokenClient with webmasters.readonly
     'https://www.googleapis.com/auth/webmasters.readonly',
   );
   assert.equal(result.accessToken, 'ya29.test_access_token_123');
+});
+
+test('requestGscAccessToken rejects when webmasters.readonly scope was not granted', async () => {
+  const missingScopeOAuth2: GisOAuth2Namespace = {
+    initTokenClient: (config) => ({
+      requestAccessToken: () => {
+        config.callback({
+          access_token: 'ya29.without_scope',
+          scope: 'openid email',
+        });
+      },
+    }),
+  };
+
+  await assert.rejects(
+    () =>
+      requestGscAccessToken('123456-test.apps.googleusercontent.com', {
+        oauth2: missingScopeOAuth2,
+      }),
+    (err: unknown) => err instanceof GscApiError && err.needsReconnect === true,
+  );
 });
 
 test('requestGscAccessToken recovers cleanly on timeout, AbortSignal, access_denied, and popup_closed', async () => {
@@ -123,7 +147,7 @@ test('requestGscAccessToken recovers cleanly on timeout, AbortSignal, access_den
   );
 });
 
-test('fetchGscVerifiedSites calls official searchconsole.googleapis.com endpoint with Bearer token and filters unverified sites', async () => {
+test('fetchGscVerifiedSites calls official webmasters/v3/sites endpoint with Bearer token and filters unverified sites', async () => {
   let capturedUrl = '';
   let capturedAuth = '';
   let capturedMethod = '';
@@ -150,10 +174,7 @@ test('fetchGscVerifiedSites calls official searchconsole.googleapis.com endpoint
   const sites = await fetchGscVerifiedSites('ya29.token_abc', mockFetch);
 
   assert.equal(capturedUrl, GSC_SITES_ENDPOINT);
-  assert.equal(
-    capturedUrl,
-    'https://searchconsole.googleapis.com/webmasters/v3/sites',
-  );
+  assert.equal(capturedUrl, 'https://www.googleapis.com/webmasters/v3/sites');
   assert.equal(capturedMethod, 'GET');
   assert.equal(capturedAuth, 'Bearer ya29.token_abc');
   assert.equal(sites.length, 2);
@@ -163,7 +184,7 @@ test('fetchGscVerifiedSites calls official searchconsole.googleapis.com endpoint
   assert.equal(extractDomainFromSiteUrl(sites[1].siteUrl), 'maison-atelier.com');
 });
 
-test('fetchGscVerifiedSites surfaces actionable French message when Search Console API is disabled (HTTP 403)', async () => {
+test('fetchGscVerifiedSites surfaces actionable French message with needsReconnect when Search Console API is disabled (HTTP 403)', async () => {
   const mockFetch = (async () =>
     ({
       ok: false,
@@ -179,11 +200,15 @@ test('fetchGscVerifiedSites surfaces actionable French message when Search Conso
 
   await assert.rejects(
     () => fetchGscVerifiedSites('ya29.token_abc', mockFetch),
-    /Google Search Console API/i,
+    (err: unknown) =>
+      err instanceof GscApiError &&
+      err.status === 403 &&
+      err.needsReconnect === true &&
+      /Google Search Console API/i.test(err.message),
   );
 });
 
-test('fetchGscSearchAnalytics28d posts exact 28d query payload to searchconsole.googleapis.com and aggregates KPIs', async () => {
+test('fetchGscSearchAnalytics28d posts ["query","page"] rowLimit 50 to webmasters/v3 and aggregates topQueries & topPages', async () => {
   let capturedUrl = '';
   let capturedAuth = '';
   let capturedBody: Record<string, unknown> = {};
@@ -200,14 +225,14 @@ test('fetchGscSearchAnalytics28d posts exact 28d query payload to searchconsole.
       json: async () => ({
         rows: [
           {
-            keys: ['tapis laine naturelle'],
+            keys: ['tapis laine naturelle', 'https://www.maison-atelier.com/tapis'],
             clicks: 300,
             impressions: 3000,
             ctr: 0.1,
             position: 2.0,
           },
           {
-            keys: ['lampe céramique artisanale'],
+            keys: ['lampe céramique artisanale', 'https://www.maison-atelier.com/lampes'],
             clicks: 100,
             impressions: 2000,
             ctr: 0.05,
@@ -230,14 +255,14 @@ test('fetchGscSearchAnalytics28d posts exact 28d query payload to searchconsole.
   );
   assert.equal(
     capturedUrl,
-    'https://searchconsole.googleapis.com/webmasters/v3/sites/sc-domain%3Amaison-atelier.com/searchAnalytics/query',
+    'https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Amaison-atelier.com/searchAnalytics/query',
   );
   assert.equal(capturedAuth, 'Bearer ya29.token_xyz');
   assert.deepEqual(capturedBody, {
     startDate: '2026-10-31',
     endDate: '2026-11-28',
-    dimensions: ['query'],
-    rowLimit: 10,
+    dimensions: ['query', 'page'],
+    rowLimit: 50,
   });
 
   assert.equal(analytics.totalClicks, 400);
@@ -245,6 +270,59 @@ test('fetchGscSearchAnalytics28d posts exact 28d query payload to searchconsole.
   assert.equal(analytics.averageCtr, 8.0);
   assert.equal(analytics.averagePosition, 3.0);
   assert.equal(analytics.topQueries.length, 2);
+  assert.equal(analytics.topPages?.length, 2);
+  assert.equal(analytics.queryPageRows?.length, 2);
   assert.equal(analytics.topQueries[0].query, 'tapis laine naturelle');
   assert.equal(analytics.topQueries[0].ctr, 10);
+});
+
+test('fetchGscSitesFromServer and fetchGscAnalyticsFromServer work with HttpOnly cookie or Bearer token', async () => {
+  const sitesFetch = (async () =>
+    ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        sites: [
+          {
+            siteUrl: 'https://www.boutique.ma/',
+            permissionLevel: 'siteOwner',
+            displayLabel: 'https://www.boutique.ma',
+          },
+        ],
+        siteEntry: [
+          { siteUrl: 'https://www.boutique.ma/', permissionLevel: 'siteOwner' },
+        ],
+      }),
+    }) as Response) as typeof fetch;
+
+  const sites = await fetchGscSitesFromServer({ fetchImpl: sitesFetch });
+  assert.equal(sites.length, 1);
+  assert.equal(sites[0].siteUrl, 'https://www.boutique.ma/');
+
+  const analyticsFetch = (async () =>
+    ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        siteUrl: 'https://www.boutique.ma/',
+        startDate: '2026-11-01',
+        endDate: '2026-11-30',
+        totalClicks: 42,
+        totalImpressions: 1200,
+        averageCtr: 3.5,
+        averagePosition: 7.2,
+        topQueries: [{ query: 'argan', clicks: 42, impressions: 1200, ctr: 3.5, position: 7.2 }],
+        topPages: [{ page: 'https://www.boutique.ma/argan', clicks: 42, impressions: 1200, ctr: 3.5, position: 7.2 }],
+        queryPageRows: [{ query: 'argan', page: 'https://www.boutique.ma/argan', clicks: 42, impressions: 1200, ctr: 3.5, position: 7.2 }],
+        issues: [],
+      }),
+    }) as Response) as typeof fetch;
+
+  const analytics = await fetchGscAnalyticsFromServer({
+    siteUrl: 'https://www.boutique.ma/',
+    fetchImpl: analyticsFetch,
+    now: new Date('2026-11-30T12:00:00Z'),
+  });
+  assert.equal(analytics.totalClicks, 42);
+  assert.equal(analytics.topPages?.length, 1);
 });
