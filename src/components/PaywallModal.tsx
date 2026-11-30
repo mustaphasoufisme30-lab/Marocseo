@@ -112,13 +112,13 @@ export function PaywallModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="paywall-modal-title"
-        className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl"
+        className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200/80 bg-white shadow-2xl"
       >
         {/* Modal Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 pt-6 pb-5">
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200/70 px-6 pt-6 pb-5">
           <div>
             <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
-              <Crown className="h-3.5 w-3.5 text-amber-600 shrink-0" aria-hidden="true" />
+              <Crown className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden="true" />
               <span>
                 {reason === 'limit_reached'
                   ? `Essai gratuit terminé (${FREE_AUDIT_LIMIT}/${FREE_AUDIT_LIMIT} ${FREE_AUDIT_LIMIT > 1 ? 'audits utilisés' : 'audit utilisé'})`
@@ -127,10 +127,10 @@ export function PaywallModal({
             </p>
             <h2
               id="paywall-modal-title"
-              className="mt-1.5 font-display text-xl font-bold tracking-tight text-slate-950 sm:text-2xl"
+              className="mt-1.5 font-display text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl"
               style={{ textWrap: 'balance' }}
             >
-              Débloquez SEO Audit Pro
+              Débloquez MarocSEO Audit Pro
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
               {reason === 'limit_reached'
@@ -178,9 +178,9 @@ export function PaywallModal({
               href={checkoutUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-sm shadow-emerald-600/20 transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
             >
-              <Crown className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Crown className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
               <span>Acheter la licence Pro sur Payhip</span>
               <ExternalLink className="h-4 w-4 shrink-0 opacity-85" aria-hidden="true" />
             </a>

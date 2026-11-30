@@ -36,7 +36,7 @@ function ScoreHistoryTooltip({ active, payload }: CustomTooltipProps) {
   const scoreTone =
     entry.score >= 80
       ? 'text-emerald-700'
-      : entry.score >= 60
+      : entry.score >= 50
         ? 'text-amber-700'
         : 'text-red-700';
 
@@ -90,7 +90,7 @@ export function SeoScoreHistoryChart({
         <div>
           <h3
             id="seo-history-chart-heading"
-            className="font-display text-base font-semibold text-slate-950"
+            className="font-display text-base font-bold text-slate-950"
           >
             Évolution du score SEO
           </h3>
@@ -203,17 +203,17 @@ export function SeoScoreHistoryChart({
                   type="monotone"
                   dataKey="score"
                   name="Score SEO"
-                  stroke="#047857"
+                  stroke="#059669"
                   strokeWidth={2.5}
                   dot={{
                     r: 4,
-                    fill: '#047857',
+                    fill: '#059669',
                     stroke: '#ffffff',
                     strokeWidth: 2,
                   }}
                   activeDot={{
                     r: 6,
-                    fill: '#065f46',
+                    fill: '#047857',
                     stroke: '#ffffff',
                     strokeWidth: 2,
                   }}

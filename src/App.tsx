@@ -679,22 +679,26 @@ export default function App() {
         <section
           ref={resultsRef}
           aria-labelledby="results-heading"
-          className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8"
+          className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8"
         >
           {/* Results Header Row with "Télécharger le rapport PDF" */}
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0">
               <h2
                 id="results-heading"
-                className="font-display text-xl font-bold tracking-tight text-slate-950 sm:text-2xl truncate"
+                className="truncate font-display text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl"
               >
                 {report.storeName}
               </h2>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
-                <span className="font-mono text-slate-800">{report.url}</span>
-                <span aria-hidden="true">·</span>
+                <span className="font-mono font-medium text-slate-800">{report.url}</span>
+                <span aria-hidden="true" className="text-slate-300">
+                  ·
+                </span>
                 <span>{report.marketSummary}</span>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true" className="text-slate-300">
+                  ·
+                </span>
                 <span className="tabular-nums">Audité le {report.auditedAtLabel}</span>
               </div>
               {auditSourceNotice && (
@@ -702,12 +706,12 @@ export default function App() {
               )}
             </div>
 
-            <div className="flex flex-col items-start gap-1.5 sm:items-end shrink-0">
+            <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
               <button
                 type="button"
                 onClick={handleDownloadPdf}
                 disabled={isAuditing}
-                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-slate-800 active:scale-[0.99] disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
               >
                 <FileDown className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Télécharger le rapport PDF</span>
@@ -730,7 +734,7 @@ export default function App() {
             <div
               role="tablist"
               aria-label="Sections des résultats de l'audit"
-              className="flex items-center gap-1 overflow-x-auto border-b border-slate-200"
+              className="flex items-center gap-1 overflow-x-auto border-b border-slate-200/80"
             >
               {tabs.map((tab) => {
                 const isSelected = activeTab === tab.id;
@@ -745,22 +749,24 @@ export default function App() {
                     aria-selected={isSelected}
                     aria-controls={`panel-${tab.id}`}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`group relative inline-flex min-h-12 cursor-pointer items-center gap-2.5 border-b-2 px-4 py-3 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-700 ${
+                    className={`group relative inline-flex min-h-12 cursor-pointer items-center gap-2.5 border-b-2 px-4 py-3 text-sm font-semibold transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 ${
                       isSelected
-                        ? 'border-emerald-700 text-slate-950'
+                        ? 'border-emerald-600 text-slate-950'
                         : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-950'
                     }`}
                   >
                     <Icon
-                      className={`h-4 w-4 shrink-0 ${
-                        isSelected ? 'text-emerald-700' : 'text-slate-400 group-hover:text-slate-600'
+                      className={`h-4 w-4 shrink-0 transition-colors ${
+                        isSelected
+                          ? 'text-emerald-600'
+                          : 'text-slate-400 group-hover:text-slate-600'
                       }`}
                       aria-hidden="true"
                     />
                     <span>{tab.label}</span>
                     <span
-                      className={`font-mono text-xs tabular-nums ${
-                        isSelected ? 'text-emerald-800' : 'text-slate-400'
+                      className={`font-mono text-xs tabular-nums transition-colors ${
+                        isSelected ? 'font-semibold text-emerald-700' : 'text-slate-400'
                       }`}
                     >
                       {tab.metricSummary}
@@ -770,16 +776,17 @@ export default function App() {
               })}
             </div>
 
-            {/* Tab Panel Container (Single-Elevation Depth) */}
+            {/* Tab Panel Container (Single-Elevation SaaS Card + Smooth Tab Transition) */}
             <div className="mt-6">
               {isAuditing ? (
                 <AuditSkeleton />
               ) : (
                 <div
+                  key={activeTab}
                   id={`panel-${activeTab}`}
                   role="tabpanel"
                   aria-labelledby={`tab-${activeTab}`}
-                  className="overflow-hidden rounded-xl border border-slate-200 bg-white"
+                  className="animate-tab-enter overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04),0_8px_24px_rgba(15,23,42,0.03)]"
                 >
                   {activeTab === 'seo' && (
                     <SeoEcommerceTab
@@ -834,14 +841,18 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
+      <footer className="border-t border-slate-200/80 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
           <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center sm:justify-start sm:text-left">
-            <span>SEO Audit Pro</span>
+            <span className="font-semibold text-slate-800">MarocSEO Audit</span>
             <span aria-hidden="true" className="text-slate-300">
               ·
             </span>
-            <span className="font-medium text-slate-700">copyright@Mahfoudigital 2026</span>
+            <span>Conçu pour les e-commerçants au Maroc</span>
+            <span aria-hidden="true" className="text-slate-300">
+              ·
+            </span>
+            <span className="text-slate-500">copyright@Mahfoudigital 2026</span>
           </p>
           <nav
             aria-label="Liens légaux"
@@ -851,9 +862,9 @@ export default function App() {
               href="/privacy"
               onClick={handleFooterRouteClick('privacy')}
               aria-current={currentRoute === 'privacy' ? 'page' : undefined}
-              className={`transition-colors hover:text-slate-950 hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700 ${
+              className={`transition-colors hover:text-slate-950 hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600 ${
                 currentRoute === 'privacy'
-                  ? 'font-semibold text-slate-950 underline decoration-emerald-700'
+                  ? 'font-semibold text-slate-950 underline decoration-emerald-600'
                   : 'text-slate-600'
               }`}
             >
@@ -866,9 +877,9 @@ export default function App() {
               href="/terms"
               onClick={handleFooterRouteClick('terms')}
               aria-current={currentRoute === 'terms' ? 'page' : undefined}
-              className={`transition-colors hover:text-slate-950 hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700 ${
+              className={`transition-colors hover:text-slate-950 hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600 ${
                 currentRoute === 'terms'
-                  ? 'font-semibold text-slate-950 underline decoration-emerald-700'
+                  ? 'font-semibold text-slate-950 underline decoration-emerald-600'
                   : 'text-slate-600'
               }`}
             >

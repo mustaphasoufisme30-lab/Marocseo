@@ -3,11 +3,15 @@ import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  Eye,
   Globe,
   Link2,
   Loader2,
   LogOut,
+  MousePointerClick,
+  Percent,
   RefreshCw,
+  Trophy,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type {
@@ -106,14 +110,51 @@ export function SearchConsoleTab({
   if (isGscConnected) {
     const activeSite = gscSites.find((s) => s.siteUrl === selectedSiteUrl);
 
+    const liveKpiCards = liveAnalytics
+      ? [
+          {
+            id: 'clicks',
+            label: 'Total des clics',
+            value: liveAnalytics.totalClicks.toLocaleString('fr-FR'),
+            subtitle: '28 derniers jours',
+            Icon: MousePointerClick,
+            iconWrap: 'bg-emerald-50 text-emerald-600 ring-emerald-200/70',
+          },
+          {
+            id: 'impressions',
+            label: 'Total des impressions',
+            value: liveAnalytics.totalImpressions.toLocaleString('fr-FR'),
+            subtitle: 'Résultats Google',
+            Icon: Eye,
+            iconWrap: 'bg-slate-100 text-slate-700 ring-slate-200/80',
+          },
+          {
+            id: 'ctr',
+            label: 'CTR moyen',
+            value: `${liveAnalytics.averageCtr.toFixed(2).replace('.', ',')} %`,
+            subtitle: 'Taux de clic organique',
+            Icon: Percent,
+            iconWrap: 'bg-emerald-50 text-emerald-700 ring-emerald-200/70',
+          },
+          {
+            id: 'position',
+            label: 'Position moyenne',
+            value: liveAnalytics.averagePosition.toFixed(1).replace('.', ','),
+            subtitle: 'Classement moyen SERP',
+            Icon: Trophy,
+            iconWrap: 'bg-amber-50 text-amber-600 ring-amber-200/80',
+          },
+        ]
+      : [];
+
     return (
-      <div className="divide-y divide-slate-200">
+      <div className="divide-y divide-slate-200/80">
         {/* Connected Property Selector Bar */}
         <div className="flex flex-col gap-4 bg-emerald-50/50 px-6 py-4 lg:flex-row lg:items-center lg:justify-between lg:px-8">
           <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
-            <div className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold text-emerald-900">
+            <div className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold text-emerald-950">
               <CheckCircle2
-                className="h-4 w-4 shrink-0 text-emerald-700"
+                className="h-4 w-4 shrink-0 text-emerald-600"
                 aria-hidden="true"
               />
               <span>Search Console connectée</span>
@@ -129,7 +170,10 @@ export function SearchConsoleTab({
               />
               {isLoadingSites ? (
                 <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" aria-hidden="true" />
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin text-emerald-600"
+                    aria-hidden="true"
+                  />
                   <span>Chargement de vos sites vérifiés…</span>
                 </span>
               ) : (
@@ -138,7 +182,7 @@ export function SearchConsoleTab({
                   value={selectedSiteUrl}
                   onChange={(e) => onSelectSite(e.target.value)}
                   disabled={gscSites.length === 0 || isLoadingAnalytics}
-                  className="min-h-10 w-full min-w-0 cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 shadow-2xs transition-colors hover:border-slate-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 disabled:cursor-not-allowed disabled:bg-slate-100 sm:text-sm"
+                  className="min-h-10 w-full min-w-0 cursor-pointer rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 shadow-2xs transition-colors hover:border-slate-300 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 disabled:cursor-not-allowed disabled:bg-slate-100 sm:text-sm"
                 >
                   {gscSites.length === 0 ? (
                     <option value="">Aucun site vérifié trouvé</option>
@@ -160,7 +204,7 @@ export function SearchConsoleTab({
                 type="button"
                 onClick={onRetryAnalytics}
                 disabled={isLoadingAnalytics}
-                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50 disabled:opacity-60 whitespace-nowrap"
+                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-60 whitespace-nowrap"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${isLoadingAnalytics ? 'animate-spin' : ''}`}
@@ -172,7 +216,7 @@ export function SearchConsoleTab({
             <button
               type="button"
               onClick={onDisconnectGsc}
-              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-950 whitespace-nowrap"
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 hover:text-slate-950 whitespace-nowrap"
             >
               <LogOut className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
               <span>Déconnecter</span>
@@ -188,7 +232,7 @@ export function SearchConsoleTab({
           >
             <div className="flex items-start gap-2.5 text-sm">
               <AlertCircle
-                className="mt-0.5 h-4 w-4 shrink-0 text-red-700"
+                className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
                 aria-hidden="true"
               />
               <div>
@@ -201,7 +245,7 @@ export function SearchConsoleTab({
             <button
               type="button"
               onClick={gscSites.length === 0 ? onRetrySites : onRetryAnalytics}
-              className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-lg bg-red-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-800 sm:self-auto"
+              className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-lg bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-700 sm:self-auto"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Réessayer</span>
@@ -215,7 +259,7 @@ export function SearchConsoleTab({
             role="status"
             className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center text-sm text-slate-600"
           >
-            <Loader2 className="h-6 w-6 animate-spin text-emerald-700" aria-hidden="true" />
+            <Loader2 className="h-6 w-6 animate-spin text-emerald-600" aria-hidden="true" />
             <p className="font-medium text-slate-900">
               {isLoadingSites
                 ? 'Récupération de vos propriétés vérifiées Google Search Console…'
@@ -224,16 +268,17 @@ export function SearchConsoleTab({
           </div>
         ) : gscSites.length === 0 && !gscError ? (
           <div className="px-6 py-14 text-center lg:px-8">
-            <p className="font-display text-base font-semibold text-slate-950">
+            <p className="font-display text-base font-bold text-slate-950">
               Aucun site vérifié dans ce compte Google Search Console
             </p>
             <p className="mx-auto mt-1.5 max-w-lg text-sm text-slate-600">
-              Ajoutez et vérifiez votre boutique dans Google Search Console, puis rechargez la liste de vos propriétés.
+              Ajoutez et vérifiez votre boutique dans Google Search Console, puis rechargez la
+              liste de vos propriétés.
             </p>
             <button
               type="button"
               onClick={onRetrySites}
-              className="mt-4 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-900 transition-colors hover:bg-slate-50"
+              className="mt-4 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-900 shadow-2xs transition-colors hover:bg-slate-50"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Recharger les sites vérifiés</span>
@@ -241,11 +286,11 @@ export function SearchConsoleTab({
           </div>
         ) : liveAnalytics ? (
           <>
-            {/* Live 28-day KPI Strip */}
-            <div className="p-6 lg:p-8">
+            {/* Live 28-day KPI Cards */}
+            <div className="bg-slate-50/45 p-6 lg:p-8">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
                 <div>
-                  <h3 className="font-display text-base font-semibold text-slate-950">
+                  <h3 className="font-display text-base font-bold text-slate-950">
                     Performances Google Search Console (28 derniers jours)
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-500">
@@ -263,50 +308,42 @@ export function SearchConsoleTab({
                     </span>
                   </p>
                 </div>
-                <span className="text-xs font-medium text-emerald-800">
+                <span className="text-xs font-semibold text-emerald-700">
                   API Search Analytics v3 · Top 10 mots-clés
                 </span>
               </div>
 
-              <div className="mt-6 grid grid-cols-2 divide-y divide-slate-200 border-y border-slate-200 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
-                <div className="py-4 pr-4">
-                  <p className="text-xs font-medium text-slate-500">Total des clics</p>
-                  <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-950">
-                    {liveAnalytics.totalClicks.toLocaleString('fr-FR')}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">28 derniers jours</p>
-                </div>
-
-                <div className="py-4 pl-4 lg:px-6">
-                  <p className="text-xs font-medium text-slate-500">Total des impressions</p>
-                  <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-950">
-                    {liveAnalytics.totalImpressions.toLocaleString('fr-FR')}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">Résultats Google</p>
-                </div>
-
-                <div className="py-4 pr-4 lg:px-6">
-                  <p className="text-xs font-medium text-slate-500">CTR moyen</p>
-                  <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-950">
-                    {liveAnalytics.averageCtr.toFixed(2).replace('.', ',')} %
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">Taux de clic organique</p>
-                </div>
-
-                <div className="py-4 pl-4 lg:pl-6">
-                  <p className="text-xs font-medium text-slate-500">Position moyenne</p>
-                  <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-950">
-                    {liveAnalytics.averagePosition.toFixed(1).replace('.', ',')}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">Classement moyen SERP</p>
-                </div>
+              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {liveKpiCards.map((card) => {
+                  const Icon = card.Icon;
+                  return (
+                    <div
+                      key={card.id}
+                      className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-150 hover:border-slate-300/90 hover:shadow-sm"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-semibold text-slate-500">{card.label}</p>
+                        <span
+                          aria-hidden="true"
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ${card.iconWrap}`}
+                        >
+                          <Icon className="h-4 w-4" />
+                        </span>
+                      </div>
+                      <p className="mt-3 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-950 sm:text-[26px]">
+                        {card.value}
+                      </p>
+                      <p className="mt-1.5 text-xs text-slate-500">{card.subtitle}</p>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
             {/* Live Top 10 Keywords Table */}
             <div className="p-6 lg:p-8">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
-                <h4 className="font-display text-base font-semibold text-slate-950">
+                <h4 className="font-display text-base font-bold text-slate-950">
                   10 meilleurs mots-clés ({sortedLiveQueries.length})
                 </h4>
                 <p className="text-xs text-slate-500">
@@ -315,14 +352,14 @@ export function SearchConsoleTab({
               </div>
 
               {sortedLiveQueries.length === 0 ? (
-                <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-slate-600">
+                <p className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-6 text-center text-sm text-slate-600">
                   Aucune requête enregistrée sur les 28 derniers jours pour cette propriété.
                 </p>
               ) : (
                 <div className="mt-4 overflow-x-auto">
                   <table className="w-full border-collapse text-left text-sm">
                     <thead>
-                      <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500">
+                      <tr className="border-b border-slate-200/80 text-xs font-semibold text-slate-500">
                         <th scope="col" className="py-3 pr-4">
                           Mot-clé (Requête)
                         </th>
@@ -342,25 +379,31 @@ export function SearchConsoleTab({
                             <button
                               type="button"
                               onClick={() => handleSort(col.key)}
-                              className="inline-flex cursor-pointer items-center gap-1 font-semibold text-slate-600 transition-colors hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                              className="inline-flex cursor-pointer items-center gap-1 font-semibold text-slate-600 transition-colors hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
                             >
                               <span>{col.label}</span>
                               {sortBy === col.key &&
                                 (sortAsc ? (
-                                  <ArrowUp className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                                  <ArrowUp
+                                    className="h-3.5 w-3.5 text-emerald-600"
+                                    aria-hidden="true"
+                                  />
                                 ) : (
-                                  <ArrowDown className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                                  <ArrowDown
+                                    className="h-3.5 w-3.5 text-emerald-600"
+                                    aria-hidden="true"
+                                  />
                                 ))}
                             </button>
                           </th>
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-slate-200/70">
                       {sortedLiveQueries.map((row) => (
                         <tr
                           key={row.query}
-                          className="transition-colors hover:bg-slate-50/70"
+                          className="transition-colors hover:bg-slate-50/80"
                         >
                           <td className="py-3 pr-4 font-medium text-slate-950">
                             {row.query}
@@ -441,15 +484,56 @@ export function SearchConsoleTab({
     { id: '90d', label: '3 mois' },
   ];
 
+  const previewKpiCards = [
+    {
+      id: 'clicks',
+      label: 'Clics totaux',
+      value: snapshot.totalClicks.toLocaleString('fr-FR'),
+      delta: `+${snapshot.clicksDeltaPct.toFixed(1)} % vs période préc.`,
+      positive: true,
+      Icon: MousePointerClick,
+      iconWrap: 'bg-emerald-50 text-emerald-600 ring-emerald-200/70',
+    },
+    {
+      id: 'impressions',
+      label: 'Impressions',
+      value: snapshot.totalImpressions.toLocaleString('fr-FR'),
+      delta: `+${snapshot.impressionsDeltaPct.toFixed(1)} % vs période préc.`,
+      positive: true,
+      Icon: Eye,
+      iconWrap: 'bg-slate-100 text-slate-700 ring-slate-200/80',
+    },
+    {
+      id: 'ctr',
+      label: 'CTR moyen',
+      value: `${snapshot.averageCtr.toFixed(2)} %`,
+      delta: `${snapshot.ctrDeltaPts >= 0 ? '+' : ''}${snapshot.ctrDeltaPts.toFixed(1)} pt vs période préc.`,
+      positive: snapshot.ctrDeltaPts >= 0,
+      Icon: Percent,
+      iconWrap: 'bg-emerald-50 text-emerald-700 ring-emerald-200/70',
+    },
+    {
+      id: 'position',
+      label: 'Position moyenne',
+      value: snapshot.averagePosition.toFixed(1),
+      delta: `${snapshot.positionDelta <= 0 ? '' : '+'}${snapshot.positionDelta.toFixed(1)} pos. vs période préc.`,
+      positive: snapshot.positionDelta <= 0,
+      Icon: Trophy,
+      iconWrap: 'bg-amber-50 text-amber-600 ring-amber-200/80',
+    },
+  ];
+
   return (
-    <div className="divide-y divide-slate-200">
+    <div className="divide-y divide-slate-200/80">
       {/* Connection context bar */}
       <div className="flex flex-col gap-3 bg-slate-50/80 px-6 py-4 sm:flex-row sm:items-center sm:justify-between lg:px-8">
         <div className="flex items-start gap-2.5 text-sm">
-          <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+          <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
           <p className="text-slate-700">
             <span className="font-semibold text-slate-950">Données de démonstration</span>{' '}
-            pour <span className="font-mono">{report.domain}</span> — connectez Google Search Console via OAuth 2.0 pour sélectionner vos sites vérifiés et afficher vos 10 meilleurs mots-clés réels.
+            pour <span className="font-mono text-slate-900">{report.domain}</span> — connectez
+            Google Search Console via OAuth 2.0 pour sélectionner vos sites vérifiés et
+            afficher vos 10 meilleurs mots-clés réels.
           </p>
         </div>
 
@@ -457,7 +541,7 @@ export function SearchConsoleTab({
           type="button"
           onClick={onConnectGsc}
           aria-busy={isConnectingGsc}
-          className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-2 self-start rounded-lg bg-emerald-800 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-900 whitespace-nowrap sm:self-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+          className="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 self-start rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs shadow-emerald-600/20 transition-colors hover:bg-emerald-700 whitespace-nowrap sm:self-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
         >
           {isConnectingGsc ? (
             <>
@@ -475,16 +559,16 @@ export function SearchConsoleTab({
           role="alert"
           className="flex items-start gap-2.5 bg-red-50/80 px-6 py-3.5 text-xs text-red-900 lg:px-8"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
           <span>{gscError}</span>
         </div>
       )}
 
-      {/* Period Filter & KPI Strip */}
+      {/* Period Filter, Modern KPI Cards & Trend Chart */}
       <div className="p-6 lg:p-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="font-display text-base font-semibold text-slate-950">
+            <h3 className="font-display text-base font-bold text-slate-950">
               Performance de recherche Google (Aperçu)
             </h3>
             <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
@@ -495,7 +579,7 @@ export function SearchConsoleTab({
           </div>
 
           <div
-            className="inline-flex items-center gap-1 self-start rounded-lg bg-slate-100 p-1 sm:self-auto"
+            className="inline-flex items-center gap-1 self-start rounded-xl border border-slate-200/80 bg-slate-100/90 p-1 sm:self-auto"
             role="group"
             aria-label="Sélectionner la période Search Console"
           >
@@ -508,7 +592,7 @@ export function SearchConsoleTab({
                   setHoveredIdx(null);
                 }}
                 aria-pressed={period === opt.id}
-                className={`min-h-9 cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+                className={`min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${
                   period === opt.id
                     ? 'bg-white text-slate-950 shadow-xs'
                     : 'text-slate-600 hover:text-slate-950'
@@ -520,65 +604,45 @@ export function SearchConsoleTab({
           </div>
         </div>
 
-        {/* 4 KPI Strip */}
-        <div className="mt-6 grid grid-cols-2 divide-y divide-slate-200 border-y border-slate-200 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
-          <div className="py-4 pr-4">
-            <p className="text-xs font-medium text-slate-500">Clics totaux</p>
-            <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-950">
-              {snapshot.totalClicks.toLocaleString('fr-FR')}
-            </p>
-            <p className="mt-1 text-xs font-medium text-emerald-700 tabular-nums">
-              +{snapshot.clicksDeltaPct.toFixed(1)} % vs période préc.
-            </p>
-          </div>
-
-          <div className="py-4 pl-4 lg:px-6">
-            <p className="text-xs font-medium text-slate-500">Impressions</p>
-            <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-950">
-              {snapshot.totalImpressions.toLocaleString('fr-FR')}
-            </p>
-            <p className="mt-1 text-xs font-medium text-emerald-700 tabular-nums">
-              +{snapshot.impressionsDeltaPct.toFixed(1)} % vs période préc.
-            </p>
-          </div>
-
-          <div className="py-4 pr-4 lg:px-6">
-            <p className="text-xs font-medium text-slate-500">CTR moyen</p>
-            <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-950">
-              {snapshot.averageCtr.toFixed(2)} %
-            </p>
-            <p
-              className={`mt-1 text-xs font-medium tabular-nums ${
-                snapshot.ctrDeltaPts >= 0 ? 'text-emerald-700' : 'text-amber-700'
-              }`}
-            >
-              {snapshot.ctrDeltaPts >= 0 ? '+' : ''}
-              {snapshot.ctrDeltaPts.toFixed(1)} pt vs période préc.
-            </p>
-          </div>
-
-          <div className="py-4 pl-4 lg:pl-6">
-            <p className="text-xs font-medium text-slate-500">Position moyenne</p>
-            <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-950">
-              {snapshot.averagePosition.toFixed(1)}
-            </p>
-            <p
-              className={`mt-1 text-xs font-medium tabular-nums ${
-                snapshot.positionDelta <= 0 ? 'text-emerald-700' : 'text-amber-700'
-              }`}
-            >
-              {snapshot.positionDelta <= 0 ? '' : '+'}
-              {snapshot.positionDelta.toFixed(1)} pos. vs période préc.
-            </p>
-          </div>
+        {/* 4 Modern SaaS KPI Cards */}
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {previewKpiCards.map((card) => {
+            const Icon = card.Icon;
+            return (
+              <div
+                key={card.id}
+                className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-150 hover:border-slate-300/90 hover:shadow-sm"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-slate-500">{card.label}</p>
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ${card.iconWrap}`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                </div>
+                <p className="mt-3 font-mono text-2xl font-bold tracking-tight tabular-nums text-slate-950 sm:text-[26px]">
+                  {card.value}
+                </p>
+                <p
+                  className={`mt-1.5 text-xs font-semibold tabular-nums ${
+                    card.positive ? 'text-emerald-700' : 'text-amber-700'
+                  }`}
+                >
+                  {card.delta}
+                </p>
+              </div>
+            );
+          })}
         </div>
 
         {/* Trend Chart */}
-        <div className="mt-6">
+        <div className="mt-7 rounded-xl border border-slate-200/70 bg-slate-50/40 p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
             <div className="flex items-center gap-4">
-              <span className="inline-flex items-center gap-2 font-medium text-slate-900">
-                <span className="h-0.5 w-4 bg-emerald-700" aria-hidden="true" />
+              <span className="inline-flex items-center gap-2 font-semibold text-slate-900">
+                <span className="h-0.5 w-4 rounded-full bg-emerald-600" aria-hidden="true" />
                 Clics
               </span>
               <span className="inline-flex items-center gap-2 font-medium text-slate-600">
@@ -618,7 +682,7 @@ export function SearchConsoleTab({
                 );
               })}
 
-              <path d={clicksArea} className="fill-emerald-700/10" />
+              <path d={clicksArea} className="fill-emerald-600/10" />
               <path
                 d={impressionsPath}
                 fill="none"
@@ -629,8 +693,8 @@ export function SearchConsoleTab({
               <path
                 d={clicksPath}
                 fill="none"
-                className="stroke-emerald-700"
-                strokeWidth="2.25"
+                className="stroke-emerald-600"
+                strokeWidth="2.5"
                 strokeLinejoin="round"
                 strokeLinecap="round"
               />
@@ -650,7 +714,7 @@ export function SearchConsoleTab({
                         x2={p.x}
                         y1={padT}
                         y2={padT + plotH}
-                        className="stroke-emerald-700/40"
+                        className="stroke-emerald-600/40"
                         strokeWidth="1"
                       />
                     )}
@@ -658,7 +722,7 @@ export function SearchConsoleTab({
                       cx={p.x}
                       cy={p.y}
                       r={isActive ? 4.5 : 2.5}
-                      className={isActive ? 'fill-emerald-800' : 'fill-emerald-700'}
+                      className={isActive ? 'fill-emerald-700' : 'fill-emerald-600'}
                     />
                     <rect
                       x={p.x - plotW / (series.length * 2)}
@@ -696,7 +760,7 @@ export function SearchConsoleTab({
       <div className="p-6 lg:p-8">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div
-            className="inline-flex items-center gap-1 self-start rounded-lg bg-slate-100 p-1"
+            className="inline-flex items-center gap-1 self-start rounded-xl border border-slate-200/80 bg-slate-100/90 p-1"
             role="group"
             aria-label="Choisir la vue de table Search Console"
           >
@@ -704,7 +768,7 @@ export function SearchConsoleTab({
               type="button"
               onClick={() => setTableView('queries')}
               aria-pressed={tableView === 'queries'}
-              className={`min-h-9 cursor-pointer rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+              className={`min-h-9 cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${
                 tableView === 'queries'
                   ? 'bg-white text-slate-950 shadow-xs'
                   : 'text-slate-600 hover:text-slate-950'
@@ -716,7 +780,7 @@ export function SearchConsoleTab({
               type="button"
               onClick={() => setTableView('pages')}
               aria-pressed={tableView === 'pages'}
-              className={`min-h-9 cursor-pointer rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+              className={`min-h-9 cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${
                 tableView === 'pages'
                   ? 'bg-white text-slate-950 shadow-xs'
                   : 'text-slate-600 hover:text-slate-950'
@@ -734,7 +798,7 @@ export function SearchConsoleTab({
         <div className="mt-4 overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500">
+              <tr className="border-b border-slate-200/80 text-xs font-semibold text-slate-500">
                 <th scope="col" className="py-3 pr-4">
                   {tableView === 'queries' ? 'Requête (Google)' : 'Chemin URL'}
                 </th>
@@ -759,26 +823,32 @@ export function SearchConsoleTab({
                     <button
                       type="button"
                       onClick={() => handleSort(col.key)}
-                      className="inline-flex cursor-pointer items-center gap-1 font-semibold text-slate-600 transition-colors hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                      className="inline-flex cursor-pointer items-center gap-1 font-semibold text-slate-600 transition-colors hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
                     >
                       <span>{col.label}</span>
                       {sortBy === col.key &&
                         (sortAsc ? (
-                          <ArrowUp className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                          <ArrowUp
+                            className="h-3.5 w-3.5 text-emerald-600"
+                            aria-hidden="true"
+                          />
                         ) : (
-                          <ArrowDown className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                          <ArrowDown
+                            className="h-3.5 w-3.5 text-emerald-600"
+                            aria-hidden="true"
+                          />
                         ))}
                     </button>
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
+            <tbody className="divide-y divide-slate-200/70">
               {tableView === 'queries'
                 ? sortedDemoQueries.map((row) => (
                     <tr
                       key={row.query}
-                      className="transition-colors hover:bg-slate-50/70"
+                      className="transition-colors hover:bg-slate-50/80"
                     >
                       <td className="py-3 pr-4 font-medium text-slate-950">
                         {row.query}
@@ -803,7 +873,7 @@ export function SearchConsoleTab({
                 : sortedDemoPages.map((row) => (
                     <tr
                       key={row.path}
-                      className="transition-colors hover:bg-slate-50/70"
+                      className="transition-colors hover:bg-slate-50/80"
                     >
                       <td className="py-3 pr-4 font-mono text-xs font-medium text-slate-950">
                         {row.path}

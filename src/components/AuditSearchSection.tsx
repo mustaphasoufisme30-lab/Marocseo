@@ -1,5 +1,5 @@
-import { ArrowRight, Globe, Loader2 } from 'lucide-react';
-import type { FormEvent, RefObject } from 'react';
+import { ArrowRight, CheckCircle2, Globe, Loader2 } from 'lucide-react';
+import { type FormEvent, type RefObject, useEffect, useState } from 'react';
 import { PRESET_STORES } from '../utils/auditEngine';
 
 interface AuditSearchSectionProps {
@@ -13,6 +13,12 @@ interface AuditSearchSectionProps {
   onSelectPreset: (url: string) => void;
 }
 
+const AUDIT_PROGRESS_STEPS = [
+  'Exploration HTML, balises MAD & FR/AR',
+  'Mesure Google PageSpeed Mobile 4G',
+  'Calcul du score SEO & recommandations',
+];
+
 export function AuditSearchSection({
   inputUrl,
   errorMessage,
@@ -23,33 +29,66 @@ export function AuditSearchSection({
   onSubmitAudit,
   onSelectPreset,
 }: AuditSearchSectionProps) {
+  const [activeStepIdx, setActiveStepIdx] = useState(0);
+
+  useEffect(() => {
+    if (!isAuditing) {
+      setActiveStepIdx(0);
+      return;
+    }
+
+    setActiveStepIdx(0);
+    const t1 = window.setTimeout(() => setActiveStepIdx(1), 900);
+    const t2 = window.setTimeout(() => setActiveStepIdx(2), 2300);
+
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [isAuditing]);
+
+  const progressPct = activeStepIdx === 0 ? 32 : activeStepIdx === 1 ? 68 : 92;
+
   return (
     <section
       id="top"
       aria-labelledby="audit-hero-heading"
-      className="border-b border-slate-200 bg-white"
+      className="saas-hero-backdrop border-b border-slate-200/80"
     >
-      <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+      <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
         <div className="text-center">
           <h1
             id="audit-hero-heading"
-            className="mx-auto max-w-2xl font-display text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl [text-wrap:balance]"
+            className="mx-auto max-w-3xl font-display text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl lg:text-[2.65rem] lg:leading-[1.12] [text-wrap:balance]"
           >
-            Auditez le SEO de votre boutique e-commerce
+            L&apos;audit SEO &amp; Vitesse pensé pour le{' '}
+            <span className="text-emerald-700">
+              <span className="whitespace-nowrap">E-commerce</span> au Maroc
+            </span>
           </h1>
-          <p className="mx-auto mt-3 max-w-2xl text-base leading-relaxed text-slate-600">
-            Analysez vos balises produit, la vitesse mobile 4G/5G et vos performances Google Search Console en un seul tableau de bord.
+          <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-[17px]">
+            Analysez vos balises produit en devise MAD, votre ciblage bilingue FR/AR, la
+            vitesse Mobile 4G et vos performances Google Search Console en un seul tableau de
+            bord.
           </p>
         </div>
 
-        <form onSubmit={onSubmitAudit} noValidate className="mx-auto mt-7 max-w-2xl">
+        <form onSubmit={onSubmitAudit} noValidate className="mx-auto mt-8 max-w-3xl">
           <label htmlFor="store-url-input" className="sr-only">
             URL de la boutique en ligne à auditer
           </label>
-          <div className="flex flex-col gap-3 sm:flex-row">
+
+          {/* Elevated SaaS Search Bar with Luminous Emerald Focus Glow */}
+          <div
+            className={`flex flex-col gap-2 rounded-2xl border bg-white p-2 shadow-[0_8px_30px_rgba(15,23,42,0.06)] transition-all duration-200 sm:flex-row sm:items-center ${
+              errorMessage
+                ? 'border-red-400 ring-4 ring-red-500/10'
+                : 'border-slate-200/90 hover:border-slate-300 focus-within:border-emerald-600 focus-within:ring-4 focus-within:ring-emerald-500/15'
+            }`}
+          >
             <div className="relative flex-1">
               <Globe
-                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute top-1/2 left-3.5 h-5 w-5 -translate-y-1/2 text-slate-400"
                 aria-hidden="true"
               />
               <input
@@ -64,18 +103,14 @@ export function AuditSearchSection({
                 onChange={(e) => onInputChange(e.target.value)}
                 aria-invalid={errorMessage ? 'true' : 'false'}
                 aria-describedby={errorMessage ? 'store-url-error' : undefined}
-                className={`h-12 w-full rounded-lg border bg-white pr-4 pl-10 font-mono text-sm text-slate-900 placeholder:font-sans placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-700/20 ${
-                  errorMessage
-                    ? 'border-red-500 focus:border-red-600'
-                    : 'border-slate-300 focus:border-emerald-700'
-                }`}
+                className="h-12 w-full rounded-xl bg-transparent pr-4 pl-11 font-mono text-sm text-slate-950 placeholder:font-sans placeholder:text-slate-400 focus:outline-none sm:h-[50px] sm:text-[15px]"
               />
             </div>
 
             <button
               type="submit"
               disabled={isAuditing}
-              className="inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-lg bg-emerald-700 px-6 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-75 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              className="inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-semibold text-white shadow-sm shadow-emerald-600/25 transition-all duration-150 hover:bg-emerald-700 active:scale-[0.99] disabled:cursor-wait disabled:opacity-80 whitespace-nowrap shrink-0 sm:h-[50px] sm:px-7 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
             >
               {isAuditing ? (
                 <>
@@ -95,35 +130,113 @@ export function AuditSearchSection({
             <p
               id="store-url-error"
               role="alert"
-              className="mt-2.5 text-left text-sm font-medium text-red-700"
+              className="mt-2.5 pl-2 text-left text-sm font-medium text-red-700"
             >
               {errorMessage}
             </p>
           )}
 
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-xs text-slate-500">
-            <span>Boutique de test :</span>
-            {PRESET_STORES.map((store, index) => {
-              const isCurrent = store.domain === currentDomain;
-              return (
-                <span key={store.domain} className="inline-flex items-center gap-3">
-                  {index > 0 && (
-                    <span className="hidden sm:inline" aria-hidden="true">
-                      ·
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onSelectPreset(store.url)}
-                    className={`cursor-pointer font-mono transition-colors underline-offset-4 hover:text-emerald-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
-                      isCurrent ? 'font-semibold text-emerald-800 underline' : 'text-slate-700'
-                    }`}
-                  >
-                    {store.label}
-                  </button>
+          {/* Animated Step-by-Step Progress Bar during Live Audit */}
+          {isAuditing && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-4 rounded-xl border border-emerald-200/80 bg-white/95 p-4 shadow-xs"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-800">
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" aria-hidden="true" />
+                  <span>{AUDIT_PROGRESS_STEPS[activeStepIdx]}…</span>
                 </span>
-              );
-            })}
+                <span className="font-mono tabular-nums text-emerald-700">
+                  Étape {activeStepIdx + 1}/{AUDIT_PROGRESS_STEPS.length}
+                </span>
+              </div>
+
+              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-600 transition-all duration-500 ease-out"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {AUDIT_PROGRESS_STEPS.map((step, idx) => {
+                  const isDone = idx < activeStepIdx;
+                  const isCurrent = idx === activeStepIdx;
+                  return (
+                    <div
+                      key={step}
+                      className={`flex items-center gap-1.5 text-[11px] font-medium transition-colors ${
+                        isDone
+                          ? 'text-emerald-700'
+                          : isCurrent
+                            ? 'text-slate-900'
+                            : 'text-slate-400'
+                      }`}
+                    >
+                      {isDone ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                      ) : isCurrent ? (
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-600" aria-hidden="true" />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-slate-300"
+                        />
+                      )}
+                      <span className="truncate">{step}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Quiet Unboxed Metadata & Test Store Shortcut */}
+          <div className="mt-5 flex flex-col items-center justify-center gap-2 text-xs text-slate-500 sm:flex-row sm:flex-wrap sm:gap-x-4">
+            <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+              <span>Devise MAD &amp; Schema Product</span>
+              <span aria-hidden="true" className="text-slate-300">
+                ·
+              </span>
+              <span>Ciblage FR/AR</span>
+              <span aria-hidden="true" className="text-slate-300">
+                ·
+              </span>
+              <span>Vitesse Mobile 4G</span>
+            </div>
+
+            <span aria-hidden="true" className="hidden text-slate-300 sm:inline">
+              |
+            </span>
+
+            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+              <span>Boutique de test :</span>
+              {PRESET_STORES.map((store, index) => {
+                const isCurrent = store.domain === currentDomain;
+                return (
+                  <span key={store.domain} className="inline-flex items-center gap-2">
+                    {index > 0 && (
+                      <span className="hidden sm:inline" aria-hidden="true">
+                        ·
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onSelectPreset(store.url)}
+                      className={`cursor-pointer font-mono transition-colors underline-offset-4 hover:text-emerald-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${
+                        isCurrent
+                          ? 'font-semibold text-emerald-700 underline'
+                          : 'font-medium text-slate-700'
+                      }`}
+                    >
+                      {store.label}
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
           </div>
         </form>
       </div>

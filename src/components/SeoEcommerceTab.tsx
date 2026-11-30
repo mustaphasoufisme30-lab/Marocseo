@@ -31,13 +31,13 @@ const SEVERITY_META: Record<
   critique: {
     label: 'Non conforme',
     textClass: 'text-red-700',
-    iconClass: 'text-red-600',
+    iconClass: 'text-red-500',
     Icon: XCircle,
   },
   ameliorer: {
     label: 'À améliorer',
     textClass: 'text-amber-700',
-    iconClass: 'text-amber-600',
+    iconClass: 'text-amber-500',
     Icon: AlertTriangle,
   },
   conforme: {
@@ -97,7 +97,7 @@ export function SeoEcommerceTab({
             : null;
 
   return (
-    <div className="divide-y divide-slate-200">
+    <div className="divide-y divide-slate-200/80">
       {/* Blocked CORS / WAF Warning Banner */}
       {isBlocked && (
         <div
@@ -106,20 +106,21 @@ export function SeoEcommerceTab({
         >
           <div className="flex items-start gap-3">
             <ShieldAlert
-              className="mt-0.5 h-5 w-5 shrink-0 text-amber-700"
+              className="mt-0.5 h-5 w-5 shrink-0 text-amber-600"
               aria-hidden="true"
             />
             <div className="space-y-1 text-sm">
               <p className="font-semibold text-amber-950">
                 Accès HTML bloqué par le site cible malgré le contournement CORS
               </p>
-              <p className="text-amber-900/90 leading-relaxed">
+              <p className="leading-relaxed text-amber-900/90">
                 {report.seoBlockedReason ??
                   "Le site cible bloque l'accès via les proxys AllOrigins et corsproxy.io (protection pare-feu ou anti-bot)."}
               </p>
               <p className="text-xs font-medium text-amber-900">
                 Les analyses <strong>Vitesse (PageSpeed)</strong> et{' '}
-                <strong>Données Search Console</strong> restent disponibles dans leurs onglets dédiés.
+                <strong>Données Search Console</strong> restent disponibles dans leurs onglets
+                dédiés.
               </p>
             </div>
           </div>
@@ -129,7 +130,7 @@ export function SeoEcommerceTab({
               type="button"
               onClick={onRetryHtmlAudit}
               disabled={isRetryingHtml}
-              className="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 self-start rounded-lg border border-amber-300 bg-white px-4 py-2 text-xs font-semibold text-amber-950 transition-colors hover:bg-amber-100/60 disabled:opacity-60 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              className="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 self-start rounded-xl border border-amber-300 bg-white px-4 py-2 text-xs font-semibold text-amber-950 shadow-2xs transition-colors hover:bg-amber-50 disabled:opacity-60 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${isRetryingHtml ? 'animate-spin' : ''}`}
@@ -145,23 +146,21 @@ export function SeoEcommerceTab({
 
       {/* Live Crawl Provenance Bar */}
       {report.seoCrawlStatus === 'live' && proxyLabel && (
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 px-6 py-3 text-xs text-slate-600 lg:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50/75 px-6 py-3 text-xs text-slate-600 lg:px-8">
           <span className="inline-flex items-center gap-2">
-            <Globe className="h-3.5 w-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
+            <Globe className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
             <span>
               Code HTML récupéré et analysé en direct via{' '}
               <span className="font-mono font-medium text-slate-800">{proxyLabel}</span>
             </span>
           </span>
-          <span className="text-slate-500">
-            Barème e-commerce (100 points)
-          </span>
+          <span className="text-slate-500">Barème e-commerce (100 points)</span>
         </div>
       )}
 
-      {/* Top Overview: Score + 4 E-commerce Pillars */}
+      {/* Top Overview: Animated SVG Gauge + 4 E-commerce Pillars */}
       <div className="grid grid-cols-1 gap-8 p-6 lg:grid-cols-12 lg:items-center lg:p-8">
-        <div className="flex justify-center lg:col-span-3 lg:border-r lg:border-slate-200 lg:pr-8">
+        <div className="flex justify-center lg:col-span-3 lg:border-r lg:border-slate-200/80 lg:pr-8">
           <ScoreRing
             score={report.seoScore}
             label={isBlocked ? 'Score partiel (bloqué)' : 'Score SEO global'}
@@ -171,40 +170,52 @@ export function SeoEcommerceTab({
 
         <div className="lg:col-span-9">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="font-display text-base font-semibold text-slate-950">
+            <h3 className="font-display text-base font-bold text-slate-950">
               Répartition par pilier e-commerce
             </h3>
-            <p className="text-xs text-slate-500 tabular-nums">
-              {counts.critique} critique(s) · {counts.ameliorer} à améliorer · {counts.conforme} conforme(s)
+            <p className="text-xs font-medium text-slate-500 tabular-nums">
+              {counts.critique} critique(s) · {counts.ameliorer} à améliorer ·{' '}
+              {counts.conforme} conforme(s)
             </p>
           </div>
 
-          <div className="mt-5 grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
             {report.seoPillars.map((pillar) => {
               const barColor =
                 pillar.score >= 80
                   ? 'bg-emerald-600'
-                  : pillar.score >= 60
+                  : pillar.score >= 50
                     ? 'bg-amber-500'
-                    : 'bg-red-600';
+                    : 'bg-red-500';
+              const scoreText =
+                pillar.score >= 80
+                  ? 'text-emerald-700'
+                  : pillar.score >= 50
+                    ? 'text-amber-700'
+                    : 'text-red-700';
 
               return (
-                <div key={pillar.id}>
+                <div
+                  key={pillar.id}
+                  className="rounded-xl border border-slate-200/75 bg-slate-50/45 p-4 transition-colors hover:bg-slate-50"
+                >
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-sm font-medium text-slate-900">
+                    <span className="text-sm font-semibold text-slate-900">
                       {pillar.label}
                     </span>
-                    <span className="font-mono text-sm font-semibold tabular-nums text-slate-900">
+                    <span
+                      className={`font-mono text-sm font-bold tabular-nums ${scoreText}`}
+                    >
                       {pillar.score}/100
                     </span>
                   </div>
-                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-200/70">
                     <div
-                      className={`h-full rounded-full ${barColor} transition-all duration-300`}
+                      className={`h-full rounded-full ${barColor} transition-all duration-500 ease-out`}
                       style={{ width: `${pillar.score}%` }}
                     />
                   </div>
-                  <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
+                  <p className="mt-2 text-xs text-slate-500 tabular-nums">
                     {pillar.passed} critères validés sur {pillar.total}
                   </p>
                 </div>
@@ -224,7 +235,7 @@ export function SeoEcommerceTab({
       {/* Checklist Toolbar */}
       <div className="flex flex-col gap-4 bg-slate-50/70 px-6 py-4 sm:flex-row sm:items-center sm:justify-between lg:px-8">
         <div
-          className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-200/70 p-1"
+          className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100/90 p-1"
           role="group"
           aria-label="Filtrer les points d'audit par gravité"
         >
@@ -236,7 +247,7 @@ export function SeoEcommerceTab({
                 type="button"
                 onClick={() => setSeverityFilter(btn.id)}
                 aria-pressed={active}
-                className={`min-h-9 cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+                className={`min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${
                   active
                     ? 'bg-white text-slate-950 shadow-xs'
                     : 'text-slate-600 hover:text-slate-950'
@@ -262,13 +273,13 @@ export function SeoEcommerceTab({
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Filtrer (ex. hreflang, schema…)"
-            className="h-10 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+            className="h-10 w-full rounded-xl border border-slate-200/90 bg-white pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 shadow-2xs transition-colors focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
           />
         </div>
       </div>
 
       {/* Diagnostic List */}
-      <div className="divide-y divide-slate-200" data-testid="seo-checklist">
+      <div className="divide-y divide-slate-200/75" data-testid="seo-checklist">
         {visibleChecks.length === 0 ? (
           <div className="px-6 py-12 text-center lg:px-8">
             <p className="text-sm font-medium text-slate-900">
@@ -293,12 +304,15 @@ export function SeoEcommerceTab({
               expandedIds[item.id] ?? item.severity !== 'conforme';
 
             return (
-              <div key={item.id} className="bg-white transition-colors hover:bg-slate-50/60">
+              <div
+                key={item.id}
+                className="bg-white transition-colors hover:bg-slate-50/60"
+              >
                 <button
                   type="button"
                   onClick={() => toggleExpand(item.id)}
                   aria-expanded={isExpanded}
-                  className="flex w-full cursor-pointer items-start justify-between gap-4 px-6 py-4 text-left lg:px-8 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-700"
+                  className="flex w-full cursor-pointer items-start justify-between gap-4 px-6 py-4 text-left lg:px-8 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600"
                 >
                   <div className="flex min-w-0 flex-1 items-start gap-3.5">
                     <Icon
@@ -310,24 +324,32 @@ export function SeoEcommerceTab({
                         <span className={`font-semibold ${meta.textClass}`}>
                           {meta.label}
                         </span>
-                        <span className="text-slate-300" aria-hidden="true">·</span>
+                        <span className="text-slate-300" aria-hidden="true">
+                          ·
+                        </span>
                         <span className="text-slate-600">{item.category}</span>
                         {typeof item.pointsEarned === 'number' &&
                           typeof item.pointsMax === 'number' && (
                             <>
-                              <span className="text-slate-300" aria-hidden="true">·</span>
+                              <span className="text-slate-300" aria-hidden="true">
+                                ·
+                              </span>
                               <span className="font-mono font-medium tabular-nums text-slate-800">
                                 {item.pointsEarned}/{item.pointsMax} pts
                               </span>
                             </>
                           )}
-                        <span className="text-slate-300" aria-hidden="true">·</span>
+                        <span className="text-slate-300" aria-hidden="true">
+                          ·
+                        </span>
                         <span className="text-slate-600">
                           Impact {item.impact.toLowerCase()}
                         </span>
                         {item.affectedPages > 0 && item.pointsMax === undefined && (
                           <>
-                            <span className="text-slate-300" aria-hidden="true">·</span>
+                            <span className="text-slate-300" aria-hidden="true">
+                              ·
+                            </span>
                             <span className="font-mono tabular-nums text-slate-600">
                               {item.affectedPages} pages concernées
                             </span>
@@ -359,7 +381,7 @@ export function SeoEcommerceTab({
                       {item.recommendation}
                     </p>
                     {item.snippet && (
-                      <pre className="mt-3 overflow-x-auto rounded-lg border border-slate-200 bg-white px-4 py-3 font-mono text-xs text-slate-800">
+                      <pre className="mt-3 overflow-x-auto rounded-xl border border-slate-200/80 bg-white px-4 py-3 font-mono text-xs text-slate-800 shadow-2xs">
                         <code>{item.snippet}</code>
                       </pre>
                     )}
