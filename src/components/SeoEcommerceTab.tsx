@@ -12,10 +12,14 @@ import {
 import { useMemo, useState } from 'react';
 import type { AuditReport, CheckSeverity } from '../types/audit';
 import { filterSeoChecks } from '../utils/auditEngine';
+import type { SeoScoreHistoryEntry } from '../utils/seoHistory';
 import { ScoreRing } from './ScoreRing';
+import { SeoScoreHistoryChart } from './SeoScoreHistoryChart';
 
 interface SeoEcommerceTabProps {
   report: AuditReport;
+  scoreHistory?: SeoScoreHistoryEntry[];
+  onClearHistory?: () => void;
   isRetryingHtml?: boolean;
   onRetryHtmlAudit?: () => void;
 }
@@ -46,6 +50,8 @@ const SEVERITY_META: Record<
 
 export function SeoEcommerceTab({
   report,
+  scoreHistory = [],
+  onClearHistory,
   isRetryingHtml = false,
   onRetryHtmlAudit,
 }: SeoEcommerceTabProps) {
@@ -207,6 +213,13 @@ export function SeoEcommerceTab({
           </div>
         </div>
       </div>
+
+      {/* Recharts Linear SEO Score Evolution History */}
+      <SeoScoreHistoryChart
+        domain={report.domain}
+        entries={scoreHistory}
+        onClearHistory={onClearHistory}
+      />
 
       {/* Checklist Toolbar */}
       <div className="flex flex-col gap-4 bg-slate-50/70 px-6 py-4 sm:flex-row sm:items-center sm:justify-between lg:px-8">

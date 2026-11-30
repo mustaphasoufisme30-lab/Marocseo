@@ -59,6 +59,12 @@ import {
   ROUTE_PATHS,
 } from './utils/routing';
 import { runMoroccoSeoHtmlAudit } from './utils/seoHtmlAnalyzer';
+import {
+  clearDomainSeoHistory,
+  getDomainSeoHistory,
+  recordDomainSeoScore,
+  type SeoScoreHistoryEntry,
+} from './utils/seoHistory';
 
 const DEFAULT_URL = PRESET_STORES[0].url;
 
@@ -76,6 +82,9 @@ export default function App() {
     useState<DeviceStrategy | null>(null);
   const [report, setReport] = useState<AuditReport>(() =>
     generateAuditReport(DEFAULT_URL),
+  );
+  const [seoScoreHistory, setSeoScoreHistory] = useState<SeoScoreHistoryEntry[]>(
+    () => getDomainSeoHistory(DEFAULT_URL),
   );
   const [activeTab, setActiveTab] = useState<AuditTabId>('seo');
   const [pdfNotice, setPdfNotice] = useState<string | null>(null);
@@ -427,6 +436,14 @@ export default function App() {
         ? seoHtmlResult.detectedPlatform
         : baseReport.platform;
 
+    const nextHistory = recordDomainSeoScore({
+      domainOrUrl: baseReport.domain,
+      score: seoHtmlResult.seoScore,
+      timestampIso: now.toISOString(),
+      crawlStatus: seoHtmlResult.seoCrawlStatus,
+    });
+    setSeoScoreHistory(nextHistory);
+
     setReport({
       ...baseReport,
       storeName: seoHtmlResult.detectedStoreName ?? baseReport.storeName,
@@ -449,6 +466,14 @@ export default function App() {
   const handleRetryHtmlAudit = async () => {
     setIsRetryingHtml(true);
     const seoHtmlResult = await runMoroccoSeoHtmlAudit(report.url);
+    const retryNowIso = new Date().toISOString();
+    const nextHistory = recordDomainSeoScore({
+      domainOrUrl: report.domain,
+      score: seoHtmlResult.seoScore,
+      timestampIso: retryNowIso,
+      crawlStatus: seoHtmlResult.seoCrawlStatus,
+    });
+    setSeoScoreHistory(nextHistory);
     setReport((prev) => ({
       ...prev,
       storeName: seoHtmlResult.detectedStoreName ?? prev.storeName,
@@ -464,6 +489,11 @@ export default function App() {
       seoChecks: seoHtmlResult.seoChecks,
     }));
     setIsRetryingHtml(false);
+  };
+
+  const handleClearDomainHistory = () => {
+    clearDomainSeoHistory(report.domain);
+    setSeoScoreHistory([]);
   };
 
   const handleRequestPageSpeedStrategy = async (strategy: DeviceStrategy) => {
@@ -742,6 +772,8 @@ export default function App() {
                   {activeTab === 'seo' && (
                     <SeoEcommerceTab
                       report={report}
+                      scoreHistory={seoScoreHistory}
+                      onClearHistory={handleClearDomainHistory}
                       isRetryingHtml={isRetryingHtml}
                       onRetryHtmlAudit={() => void handleRetryHtmlAudit()}
                     />
