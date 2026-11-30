@@ -19,6 +19,18 @@ function sendJson(res: VercelResponse, statusCode: number, body: unknown): void 
   res.end(JSON.stringify(body));
 }
 
+function stripSurroundingQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 export default function handler(
   req: IncomingMessage,
   res: VercelResponse,
@@ -28,8 +40,8 @@ export default function handler(
     return;
   }
 
-  const pageSpeedKey = (process.env.PAGESPEED_API_KEY ?? '').trim();
-  const gscClientId = (process.env.GOOGLE_OAUTH_CLIENT_ID ?? '').trim();
+  const pageSpeedKey = stripSurroundingQuotes(process.env.PAGESPEED_API_KEY ?? '');
+  const gscClientId = stripSurroundingQuotes(process.env.GOOGLE_OAUTH_CLIENT_ID ?? '');
 
   // Never returns PAGESPEED_API_KEY — only a boolean status and the public OAuth Client ID.
   sendJson(res, 200, {

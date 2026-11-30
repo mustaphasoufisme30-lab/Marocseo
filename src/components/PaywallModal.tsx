@@ -27,7 +27,7 @@ const PRO_BENEFITS = [
   {
     title: 'Audits SEO & PageSpeed illimités',
     description:
-      'Analysez autant de boutiques e-commerce marocaines que nécessaire, sans plafond ni blocage.',
+      'Analysez autant de boutiques e-commerce que nécessaire, sans plafond ni blocage.',
   },
   {
     title: 'Rapport PDF complet exportable',
@@ -130,14 +130,14 @@ export function PaywallModal({
               className="mt-1.5 font-display text-xl font-bold tracking-tight text-slate-950 sm:text-2xl"
               style={{ textWrap: 'balance' }}
             >
-              Débloquez MarocSEO Audit Pro
+              Débloquez SEO Audit Pro
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
               {reason === 'limit_reached'
                 ? FREE_AUDIT_LIMIT > 1
                   ? `Vous avez utilisé vos ${FREE_AUDIT_LIMIT} audits gratuits. Activez votre licence Payhip pour continuer vos analyses en illimité.`
                   : 'Vous avez utilisé votre essai gratuit. Activez votre licence Payhip pour continuer vos analyses en illimité.'
-                : 'Passez à la licence Pro pour auditer vos boutiques marocaines sans limite et exporter tous vos rapports.'}
+                : 'Passez à la licence Pro pour auditer vos boutiques e-commerce sans limite et exporter tous vos rapports.'}
             </p>
           </div>
 

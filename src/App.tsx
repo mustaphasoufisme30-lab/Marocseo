@@ -58,7 +58,7 @@ import {
   resolveAppRoute,
   ROUTE_PATHS,
 } from './utils/routing';
-import { runMoroccoSeoHtmlAudit } from './utils/seoHtmlAnalyzer';
+import { runSeoHtmlAudit } from './utils/seoHtmlAnalyzer';
 import {
   clearDomainSeoHistory,
   getDomainSeoHistory,
@@ -203,11 +203,14 @@ export default function App() {
     } catch (err) {
       if (reqId !== analyticsRequestSeqRef.current) return;
       setGscLiveAnalytics(null);
-      setGscError(
+      const message =
         err instanceof Error
           ? err.message
-          : 'Impossible de charger les données Search Console pour cette propriété.',
-      );
+          : 'Impossible de charger les données Search Console pour cette propriété.';
+      if (/expiré/i.test(message)) {
+        setGscAccessToken(null);
+      }
+      setGscError(message);
     } finally {
       if (reqId === analyticsRequestSeqRef.current) {
         setIsLoadingGscAnalytics(false);
@@ -242,11 +245,14 @@ export default function App() {
       setGscSites([]);
       setSelectedGscSiteUrl('');
       setGscLiveAnalytics(null);
-      setGscError(
+      const message =
         err instanceof Error
           ? err.message
-          : 'Impossible de récupérer la liste de vos sites vérifiés Search Console.',
-      );
+          : 'Impossible de récupérer la liste de vos sites vérifiés Search Console.';
+      if (/expiré/i.test(message)) {
+        setGscAccessToken(null);
+      }
+      setGscError(message);
     }
   };
 
@@ -325,6 +331,9 @@ export default function App() {
       setIsConnectingGsc(false);
       navigateToRoute('home', { scrollToTop: false });
       setActiveTab('gsc');
+      window.setTimeout(() => {
+        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 40);
       showTemporaryStatus('Google Search Console connectée.');
       await loadVerifiedSitesWithToken(accessToken, report.domain);
     } catch (err) {
@@ -339,6 +348,9 @@ export default function App() {
         setGscError(message);
         navigateToRoute('home', { scrollToTop: false });
         setActiveTab('gsc');
+        window.setTimeout(() => {
+          resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 40);
       }
     }
   };
@@ -404,7 +416,7 @@ export default function App() {
 
     // Run HTML SEO crawl (server relay + CORS fallbacks) and PageSpeed Insights (server-side proxy, strategy=mobile) in parallel
     const [seoHtmlResult, psiResult] = await Promise.all([
-      runMoroccoSeoHtmlAudit(validation.normalizedUrl),
+      runSeoHtmlAudit(validation.normalizedUrl),
       fetchPageSpeedInsights(validation.normalizedUrl),
     ]);
 
@@ -448,7 +460,7 @@ export default function App() {
       ...baseReport,
       storeName: seoHtmlResult.detectedStoreName ?? baseReport.storeName,
       platform: detectedPlatform,
-      marketSummary: `${detectedPlatform} · Marché Maroc (MAD / FR-AR)`,
+      marketSummary: `${detectedPlatform} · E-commerce International`,
       auditedAtIso: now.toISOString(),
       auditedAtLabel: `${formattedDate} à ${formattedTime}`,
       seoCrawlStatus: seoHtmlResult.seoCrawlStatus,
@@ -465,7 +477,7 @@ export default function App() {
 
   const handleRetryHtmlAudit = async () => {
     setIsRetryingHtml(true);
-    const seoHtmlResult = await runMoroccoSeoHtmlAudit(report.url);
+    const seoHtmlResult = await runSeoHtmlAudit(report.url);
     const retryNowIso = new Date().toISOString();
     const nextHistory = recordDomainSeoScore({
       domainOrUrl: report.domain,
@@ -825,7 +837,7 @@ export default function App() {
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
           <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center sm:justify-start sm:text-left">
-            <span>MarocSEO Audit</span>
+            <span>SEO Audit Pro</span>
             <span aria-hidden="true" className="text-slate-300">
               ·
             </span>

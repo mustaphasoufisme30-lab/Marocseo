@@ -1,5 +1,5 @@
 // ============================================================================
-// Configuration Payhip & Essai Gratuit — MarocSEO Audit Pro
+// Configuration Payhip & Essai Gratuit — SEO Audit Pro
 // ============================================================================
 
 /** Lien de paiement Payhip */

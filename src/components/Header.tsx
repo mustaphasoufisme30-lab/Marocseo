@@ -1,4 +1,4 @@
-import { CheckCircle2, Crown, Link2, Loader2, LogOut } from 'lucide-react';
+import { CheckCircle2, Crown, Globe, Link2, Loader2, LogOut } from 'lucide-react';
 import type { AuditTabId } from '../types/audit';
 import { formatFreeTrialLabel, FREE_AUDIT_LIMIT } from '../utils/proLicense';
 import type { AppRoute } from '../utils/routing';
@@ -35,11 +35,11 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:h-[72px] sm:gap-4 sm:px-6 lg:px-8">
-        {/* Zone 1: Brand logo */}
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-1.5 px-2.5 sm:h-[72px] sm:gap-4 sm:px-6 lg:px-8">
+        {/* Zone 1: Brand mark */}
         <a
           href="/"
-          aria-label="MarocSEO Audit — Accueil"
+          aria-label="SEO Audit Pro — Accueil"
           onClick={(e) => {
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
               return;
@@ -47,15 +47,23 @@ export function Header({
             e.preventDefault();
             onFocusSearch();
           }}
-          className="inline-flex items-center shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700"
+          className="inline-flex items-center gap-1.5 shrink-0 rounded-md sm:gap-2 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700"
         >
-          <img
-            src="/assets/aistudio/IMG-20261129-WA1164_244afe73.jpg"
-            alt="MarocSEO Audit"
-            referrerPolicy="no-referrer"
-            draggable={false}
-            className="h-10 w-auto object-contain mix-blend-multiply sm:h-14"
-          />
+          <span
+            aria-hidden="true"
+            className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-950 text-emerald-400 shadow-xs sm:h-9 sm:w-9"
+          >
+            <Globe className="h-4 w-4 sm:h-5 sm:w-5" />
+          </span>
+          <span className="flex flex-col leading-tight">
+            <span className="text-[11px] font-bold tracking-tight text-slate-950 sm:text-base">
+              SEO <span className="hidden sm:inline">Audit </span>
+              <span className="text-emerald-700">Pro</span>
+            </span>
+            <span className="hidden text-[10px] font-medium tracking-wide text-slate-500 uppercase sm:block">
+              E-commerce International
+            </span>
+          </span>
         </a>
 
         {/* Zone 2: Clean single-line navigation links */}

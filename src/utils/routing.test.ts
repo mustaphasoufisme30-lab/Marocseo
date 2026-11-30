@@ -19,7 +19,7 @@ test('resolveAppRoute maps /privacy and /terms accurately with trailing slash an
 });
 
 test('getRouteDocumentTitle returns distinct French titles for each route', () => {
-  assert.match(getRouteDocumentTitle('home'), /MarocSEO Audit/);
+  assert.match(getRouteDocumentTitle('home'), /SEO Audit Pro/);
   assert.match(getRouteDocumentTitle('privacy'), /Politique de confidentialité/);
   assert.match(getRouteDocumentTitle('terms'), /Conditions d'utilisation/);
   assert.equal(ROUTE_PATHS.privacy, '/privacy');

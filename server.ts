@@ -38,7 +38,7 @@ async function startServer() {
     if (!isAllowedSameOriginRequest(req.headers)) {
       res.status(403).json({
         code: 'FORBIDDEN_ORIGIN',
-        error: 'Requête cross-origin refusée par le serveur MarocSEO.',
+        error: 'Requête cross-origin refusée par le serveur d’audit.',
       });
       return;
     }
@@ -189,7 +189,7 @@ async function startServer() {
   }
 
   app.listen(port, '0.0.0.0', () => {
-    console.log(`MarocSEO Audit server listening on http://0.0.0.0:${port}`);
+    console.log(`SEO Audit Pro server listening on http://0.0.0.0:${port}`);
   });
 }
 

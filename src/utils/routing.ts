@@ -7,9 +7,9 @@ export const ROUTE_PATHS: Record<AppRoute, string> = {
 };
 
 export const ROUTE_TITLES: Record<AppRoute, string> = {
-  home: 'MarocSEO Audit — Audit SEO pour sites e-commerce marocains',
-  privacy: 'Politique de confidentialité — MarocSEO Audit',
-  terms: "Conditions d'utilisation — MarocSEO Audit",
+  home: 'SEO Audit Pro — Audit SEO pour sites e-commerce',
+  privacy: 'Politique de confidentialité — SEO Audit Pro',
+  terms: "Conditions d'utilisation — SEO Audit Pro",
 };
 
 /**

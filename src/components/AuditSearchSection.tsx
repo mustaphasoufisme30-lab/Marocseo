@@ -35,10 +35,10 @@ export function AuditSearchSection({
             id="audit-hero-heading"
             className="mx-auto max-w-2xl font-display text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl [text-wrap:balance]"
           >
-            Auditez le SEO de votre boutique e-commerce marocaine
+            Auditez le SEO de votre boutique e-commerce
           </h1>
           <p className="mx-auto mt-3 max-w-2xl text-base leading-relaxed text-slate-600">
-            Analysez vos balises produit en MAD, la vitesse mobile sur les réseaux 4G au Maroc et vos performances Google Search Console en un seul tableau de bord.
+            Analysez vos balises produit, la vitesse mobile 4G/5G et vos performances Google Search Console en un seul tableau de bord.
           </p>
         </div>
 
@@ -59,7 +59,7 @@ export function AuditSearchSection({
                 type="url"
                 inputMode="url"
                 autoComplete="url"
-                placeholder="https://www.votre-boutique.ma"
+                placeholder="https://www.votre-boutique.com"
                 value={inputUrl}
                 onChange={(e) => onInputChange(e.target.value)}
                 aria-invalid={errorMessage ? 'true' : 'false'}

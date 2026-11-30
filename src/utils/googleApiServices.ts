@@ -437,7 +437,7 @@ export async function fetchPageSpeedStrategy(
 
 /**
  * Calls the server-side PageSpeed Insights proxy in Mobile mode by default (strategy=mobile),
- * since Moroccan e-commerce traffic is predominantly mobile. Desktop can be loaded on demand.
+ * since e-commerce traffic is predominantly mobile. Desktop can be loaded on demand.
  */
 export async function fetchPageSpeedInsights(
   normalizedUrl: string,

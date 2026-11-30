@@ -8,7 +8,7 @@ export const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 export const GSC_OAUTH_SCOPE =
   'https://www.googleapis.com/auth/webmasters.readonly';
 export const GSC_SITES_ENDPOINT =
-  'https://www.googleapis.com/webmasters/v3/sites';
+  'https://searchconsole.googleapis.com/webmasters/v3/sites';
 
 export interface GisTokenResponse {
   access_token?: string;
@@ -52,8 +52,8 @@ declare global {
 
 let gisLoadPromise: Promise<void> | null = null;
 
-export const GIS_LOAD_TIMEOUT_MS = 10000;
-export const GSC_AUTH_TIMEOUT_MS = 35000;
+export const GIS_LOAD_TIMEOUT_MS = 12000;
+export const GSC_AUTH_TIMEOUT_MS = 120000;
 
 /**
  * Dynamically injects https://accounts.google.com/gsi/client into document.head
@@ -76,31 +76,50 @@ export function loadGoogleIdentityScript(): Promise<void> {
 
   gisLoadPromise = new Promise<void>((resolve, reject) => {
     let settled = false;
-    const timeoutId = window.setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      gisLoadPromise = null;
-      reject(
-        new Error(
-          'Délai dépassé lors du chargement de Google Identity Services. Vérifiez votre connexion ou un bloqueur de scripts.',
-        ),
-      );
-    }, GIS_LOAD_TIMEOUT_MS);
+    let pollTimer: number | null = null;
+
+    const cleanup = () => {
+      window.clearTimeout(timeoutId);
+      if (pollTimer !== null) {
+        window.clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    };
 
     const doneOk = () => {
       if (settled) return;
       settled = true;
-      window.clearTimeout(timeoutId);
+      cleanup();
       resolve();
     };
 
-    const doneErr = (msg: string) => {
+    const doneErr = (msg: string, scriptEl?: HTMLScriptElement | null) => {
       if (settled) return;
       settled = true;
-      window.clearTimeout(timeoutId);
+      cleanup();
       gisLoadPromise = null;
+      if (scriptEl && scriptEl.parentNode) {
+        scriptEl.parentNode.removeChild(scriptEl);
+      }
       reject(new Error(msg));
     };
+
+    const timeoutId = window.setTimeout(() => {
+      const staleScript = document.querySelector<HTMLScriptElement>(
+        `script[src="${GIS_SCRIPT_SRC}"]`,
+      );
+      doneErr(
+        'Délai dépassé lors du chargement de Google Identity Services. Vérifiez votre connexion ou un bloqueur de scripts.',
+        staleScript,
+      );
+    }, GIS_LOAD_TIMEOUT_MS);
+
+    // Poll briefly in case an existing <script> tag already fired its load event
+    pollTimer = window.setInterval(() => {
+      if (window.google?.accounts?.oauth2) {
+        doneOk();
+      }
+    }, 100);
 
     const existingScript = document.querySelector<HTMLScriptElement>(
       `script[src="${GIS_SCRIPT_SRC}"]`,
@@ -111,12 +130,21 @@ export function loadGoogleIdentityScript(): Promise<void> {
         doneOk();
         return;
       }
-      existingScript.addEventListener('load', doneOk, { once: true });
+      existingScript.addEventListener(
+        'load',
+        () => {
+          if (window.google?.accounts?.oauth2) {
+            doneOk();
+          }
+        },
+        { once: true },
+      );
       existingScript.addEventListener(
         'error',
         () =>
           doneErr(
             'Impossible de charger Google Identity Services (https://accounts.google.com/gsi/client).',
+            existingScript,
           ),
         { once: true },
       );
@@ -127,10 +155,15 @@ export function loadGoogleIdentityScript(): Promise<void> {
     script.src = GIS_SCRIPT_SRC;
     script.async = true;
     script.defer = true;
-    script.onload = doneOk;
+    script.onload = () => {
+      if (window.google?.accounts?.oauth2) {
+        doneOk();
+      }
+    };
     script.onerror = () =>
       doneErr(
         'Impossible de charger Google Identity Services (vérifiez votre connexion ou un bloqueur de scripts).',
+        script,
       );
     document.head.appendChild(script);
   });
@@ -143,6 +176,26 @@ export interface RequestGscTokenOptions {
   prompt?: string;
   timeoutMs?: number;
   signal?: AbortSignal;
+}
+
+function formatGisCallbackError(response: GisTokenResponse): string {
+  const code = (response.error ?? '').toLowerCase();
+  const description = (response.error_description ?? '').trim();
+
+  if (code === 'access_denied') {
+    return "Accès refusé par Google (Erreur 403 : access_denied). Vérifiez sur Google Cloud Console (OAuth consent screen > Audience) que votre adresse Gmail figure dans les « Utilisateurs test » ou que l'application est publiée en production.";
+  }
+
+  if (code === 'invalid_client' || code === 'unauthorized_client') {
+    return "ID Client OAuth 2.0 invalide ou origine non autorisée. Ajoutez l'URL exacte de votre site dans « Origines JavaScript autorisées » sur Google Cloud Console.";
+  }
+
+  if (code === 'popup_closed_by_user') {
+    return 'La fenêtre de connexion Google a été fermée avant la fin de l’authentification.';
+  }
+
+  const detail = description || response.error || 'Autorisation refusée par Google.';
+  return `Connexion Google Search Console annulée : ${detail}`;
 }
 
 /**
@@ -177,19 +230,10 @@ export function requestGscAccessToken(
 
   return new Promise((resolve, reject) => {
     let settled = false;
-    let focusGraceTimer: ReturnType<typeof setTimeout> | null = null;
-    const openedAt = Date.now();
     const timeoutMs = options?.timeoutMs ?? GSC_AUTH_TIMEOUT_MS;
 
     const cleanup = () => {
       clearTimeout(overallTimer);
-      if (focusGraceTimer !== null) {
-        clearTimeout(focusGraceTimer);
-        focusGraceTimer = null;
-      }
-      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
-        window.removeEventListener('focus', handleWindowFocus);
-      }
       if (options?.signal) {
         options.signal.removeEventListener('abort', handleAbort);
       }
@@ -206,27 +250,11 @@ export function requestGscAccessToken(
       finish(() => reject(new Error('CANCELLED')));
     };
 
-    const handleWindowFocus = () => {
-      // On mobile browsers and iframes, closing the Google popup often skips GIS error_callback.
-      // Give GIS 2.5s after window refocus to deliver the token before resetting cleanly.
-      if (settled || Date.now() - openedAt < 700) return;
-      if (focusGraceTimer !== null) clearTimeout(focusGraceTimer);
-      focusGraceTimer = setTimeout(() => {
-        finish(() =>
-          reject(
-            new Error(
-              'La fenêtre Google a été fermée ou interrompue avant la fin de la connexion. Cliquez sur « Connecter Google Search Console » pour réessayer.',
-            ),
-          ),
-        );
-      }, 2500);
-    };
-
     const overallTimer = setTimeout(() => {
       finish(() =>
         reject(
           new Error(
-            'La connexion Google Search Console a expiré. Vérifiez que les fenêtres pop-up sont autorisées et que ce domaine est autorisé dans Google Cloud Console, puis réessayez.',
+            "La connexion Google Search Console a expiré. Vérifiez que les fenêtres pop-up sont autorisées pour ce site et que ce domaine est ajouté aux « Origines JavaScript autorisées » dans Google Cloud Console, puis réessayez.",
           ),
         ),
       );
@@ -240,33 +268,13 @@ export function requestGscAccessToken(
       options.signal.addEventListener('abort', handleAbort, { once: true });
     }
 
-    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-      window.addEventListener('focus', handleWindowFocus);
-    }
-
     try {
       const tokenClient = oauth2.initTokenClient({
         client_id: trimmedClientId,
         scope: GSC_OAUTH_SCOPE,
         callback: (response) => {
           if (response.error || !response.access_token) {
-            if (response.error === 'access_denied') {
-              finish(() =>
-                reject(
-                  new Error(
-                    "Accès refusé par Google (Erreur 403 : access_denied). Si votre application OAuth est en mode « Test » sur Google Cloud Console, ajoutez votre adresse Gmail dans « Utilisateurs test » (Audience) ou publiez l'application en production.",
-                  ),
-                ),
-              );
-              return;
-            }
-            const detail =
-              response.error_description ||
-              response.error ||
-              "Autorisation refusée par Google.";
-            finish(() =>
-              reject(new Error(`Connexion Google Search Console annulée : ${detail}`)),
-            );
+            finish(() => reject(new Error(formatGisCallbackError(response))));
             return;
           }
           finish(() =>
@@ -287,9 +295,9 @@ export function requestGscAccessToken(
         },
       });
 
-      tokenClient.requestAccessToken(
-        options?.prompt ? { prompt: options.prompt } : undefined,
-      );
+      const promptValue =
+        options?.prompt !== undefined ? options.prompt : 'select_account';
+      tokenClient.requestAccessToken({ prompt: promptValue });
     } catch (err) {
       finish(() =>
         reject(
@@ -335,7 +343,11 @@ export function extractDomainFromSiteUrl(siteUrl: string): string {
   try {
     return new URL(siteUrl).hostname.replace(/^www\./, '').toLowerCase();
   } catch {
-    return siteUrl.replace(/^https?:\/\//i, '').replace(/^www\./, '').split('/')[0].toLowerCase();
+    return siteUrl
+      .replace(/^https?:\/\//i, '')
+      .replace(/^www\./, '')
+      .split('/')[0]
+      .toLowerCase();
   }
 }
 
@@ -360,11 +372,49 @@ interface RawGscSitesResponse {
   error?: {
     code?: number;
     message?: string;
+    status?: string;
   };
 }
 
+function formatGscApiHttpError(
+  status: number,
+  apiMessage: string | undefined,
+  fallbackLabel: string,
+): Error {
+  const msg = (apiMessage ?? '').trim();
+  const lower = msg.toLowerCase();
+
+  if (status === 401) {
+    return new Error(
+      'Votre session Google Search Console a expiré. Veuillez vous reconnecter.',
+    );
+  }
+
+  if (
+    status === 403 &&
+    (lower.includes('has not been used') ||
+      lower.includes('is disabled') ||
+      lower.includes('not been enabled') ||
+      lower.includes('accessnotconfigured') ||
+      lower.includes('search console api'))
+  ) {
+    return new Error(
+      "L'API Google Search Console n'est pas encore activée dans votre projet Google Cloud. Activez « Google Search Console API » dans APIs & Services > Bibliothèque puis réessayez.",
+    );
+  }
+
+  if (status === 403) {
+    return new Error(
+      msg ||
+        "Accès refusé à cette propriété Google Search Console. Vérifiez les permissions de votre compte Google.",
+    );
+  }
+
+  return new Error(msg || `Erreur HTTP ${status} ${fallbackLabel}.`);
+}
+
 /**
- * Calls GET https://www.googleapis.com/webmasters/v3/sites with Authorization: Bearer {access_token}
+ * Calls GET https://searchconsole.googleapis.com/webmasters/v3/sites with Authorization: Bearer {access_token}
  * and returns the user's verified Search Console properties.
  */
 export async function fetchGscVerifiedSites(
@@ -387,14 +437,10 @@ export async function fetchGscVerifiedSites(
   const payload = (await res.json().catch(() => ({}))) as RawGscSitesResponse;
 
   if (!res.ok || payload.error) {
-    if (res.status === 401) {
-      throw new Error(
-        'Votre session Google Search Console a expiré. Veuillez vous reconnecter.',
-      );
-    }
-    throw new Error(
-      payload.error?.message ||
-        `Erreur HTTP ${res.status} lors du chargement des sites Search Console.`,
+    throw formatGscApiHttpError(
+      res.status,
+      payload.error?.message,
+      'lors du chargement des sites Search Console',
     );
   }
 
@@ -437,7 +483,7 @@ export function getLast28DaysRange(now: Date = new Date()): {
 }
 
 export function buildGscSearchAnalyticsUrl(siteUrl: string): string {
-  return `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(
+  return `https://searchconsole.googleapis.com/webmasters/v3/sites/${encodeURIComponent(
     siteUrl,
   )}/searchAnalytics/query`;
 }
@@ -457,7 +503,7 @@ interface RawGscAnalyticsResponse {
 }
 
 /**
- * Calls POST https://www.googleapis.com/webmasters/v3/sites/{encodeURIComponent(siteUrl)}/searchAnalytics/query
+ * Calls POST https://searchconsole.googleapis.com/webmasters/v3/sites/{encodeURIComponent(siteUrl)}/searchAnalytics/query
  * over the last 28 days with dimensions: ["query"] and rowLimit: 10.
  */
 export async function fetchGscSearchAnalytics28d(
@@ -495,14 +541,10 @@ export async function fetchGscSearchAnalytics28d(
   const payload = (await res.json().catch(() => ({}))) as RawGscAnalyticsResponse;
 
   if (!res.ok || payload.error) {
-    if (res.status === 401) {
-      throw new Error(
-        'Votre jeton Google Search Console a expiré. Veuillez vous reconnecter.',
-      );
-    }
-    throw new Error(
-      payload.error?.message ||
-        `Erreur HTTP ${res.status} lors de la lecture des statistiques Search Console.`,
+    throw formatGscApiHttpError(
+      res.status,
+      payload.error?.message,
+      'lors de la lecture des statistiques Search Console',
     );
   }
 

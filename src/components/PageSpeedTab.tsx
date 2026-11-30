@@ -225,8 +225,8 @@ export function PageSpeedTab({
             </h3>
             <p className="mt-0.5 text-sm text-slate-600">
               {device === 'mobile'
-                ? 'Mode Mobile par défaut (strategy=mobile) — priorité au trafic e-commerce mobile 4G au Maroc.'
-                : 'Mode Ordinateur de bureau (strategy=desktop) — connexion Fibre / ADSL Maroc.'}
+                ? 'Mode Mobile par défaut (strategy=mobile) — priorité au trafic e-commerce mobile 4G/5G.'
+                : 'Mode Ordinateur de bureau (strategy=desktop) — connexion haut débit / fibre.'}
             </p>
           </div>
 

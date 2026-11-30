@@ -16,167 +16,180 @@ interface LegalSection {
 }
 
 const CONTACT_EMAIL = 'mustaphasoufisme@gmail.com';
-const SITE_URL = 'https://marocseo.vercel.app';
-const LAST_UPDATED = '28 novembre 2026';
+const LAST_UPDATED = '29 novembre 2026';
 
-const PRIVACY_SECTIONS: LegalSection[] = [
-  {
-    id: 'editeur',
-    number: '01.',
-    title: 'Identité du service et portée',
-    paragraphs: [
-      `La présente Politique de confidentialité explique comment MarocSEO Audit (accessible à l'adresse ${SITE_URL}) collecte, utilise et protège les informations lors de l'utilisation de notre outil d'audit SEO, PageSpeed et Google Search Console dédié aux boutiques e-commerce au Maroc.`,
-      `En utilisant MarocSEO Audit, vous acceptez les pratiques décrites sur cette page. Pour toute question relative à vos données personnelles, vous pouvez nous contacter directement à l'adresse ${CONTACT_EMAIL}.`,
-    ],
-  },
-  {
-    id: 'donnees-traitees',
-    number: '02.',
-    title: 'Données traitées lors des audits',
-    paragraphs: [
-      `MarocSEO Audit est conçu selon un principe de minimisation stricte des données. Nous traitons uniquement les informations nécessaires à l'exécution de votre audit :`,
-    ],
-    bullets: [
-      `URL publique soumise pour l'analyse : transmise à notre relais serveur sécurisé pour inspecter le code HTML public (balises title, meta description, Schema.org/Product en MAD, attributs hreflang FR/AR, images) ainsi qu'à l'API officielle Google PageSpeed Insights.`,
-      `Données Google Search Console (optionnelles) : uniquement si vous cliquez sur « Connecter Google Search Console » et accordez votre consentement via Google OAuth 2.0 avec la permission en lecture seule (https://www.googleapis.com/auth/webmasters.readonly).`,
-      `Portée exacte des données Google lues : la liste de vos propriétés Search Console vérifiées ainsi que les indicateurs de recherche des 28 derniers jours (mots-clés, clics, impressions, CTR moyen et position moyenne).`,
-    ],
-  },
-  {
-    id: 'google-api-policy',
-    number: '03.',
-    title: 'Utilisation des données Google API (Google Limited Use)',
-    paragraphs: [
-      `L'utilisation et le transfert par MarocSEO Audit des informations reçues des API Google respectent strictement la Politique relative aux données utilisateur des services d'API Google (Google API Services User Data Policy), y compris les exigences d'Utilisation limitée (Limited Use).`,
-      `Plus précisément, concernant vos données Google Search Console :`,
-    ],
-    bullets: [
-      `Elles servent exclusivement à afficher vos indicateurs de performance SEO dans votre tableau de bord et, si vous cliquez sur « Télécharger le rapport PDF », à générer le rapport directement dans votre navigateur.`,
-      `Elles ne sont jamais vendues, louées, ni partagées avec des tiers à des fins publicitaires, commerciales ou de courtage de données.`,
-      `Elles ne sont pas utilisées pour entraîner des modèles d'intelligence artificielle ou d'apprentissage automatique.`,
-      `Aucune modification n'est jamais apportée à votre compte Google Search Console (accès strictement limité à la lecture seule).`,
-    ],
-  },
-  {
-    id: 'stockage-securite',
-    number: '04.',
-    title: 'Stockage, conservation et sécurité',
-    paragraphs: [
-      `Votre jeton d'accès Google OAuth (access_token) est conservé exclusivement dans la mémoire temporaire (RAM) de votre onglet de navigateur pendant la session en cours. Il n'est ni écrit dans le stockage local (localStorage), ni envoyé ou stocké dans une base de données sur nos serveurs.`,
-      `Dès que vous cliquez sur « Déconnecter » ou fermez votre onglet, la session Google Search Console est immédiatement effacée et le jeton révoqué côté client.`,
-      `Toutes les communications entre votre navigateur, nos routes serveur sécurisées et les services Google sont chiffrées via HTTPS (TLS). Les clés techniques côté serveur (comme la clé API PageSpeed) ne sont jamais exposées au navigateur.`,
-    ],
-  },
-  {
-    id: 'cookies-journaux',
-    number: '05.',
-    title: 'Cookies et journaux techniques',
-    paragraphs: [
-      `MarocSEO Audit n'utilise aucun cookie publicitaire ni outil de suivi comportemental tiers. Des journaux techniques standard d'hébergement (adresse IP anonymisée ou horodatage de requête) peuvent être traités temporairement par l'infrastructure d'hébergement (Vercel) afin d'assurer la sécurité, prévenir les abus et limiter le débit des requêtes.`,
-    ],
-  },
-  {
-    id: 'droits-revocation',
-    number: '06.',
-    title: 'Révocation de l’accès et droits des utilisateurs',
-    paragraphs: [
-      `Conformément à la loi marocaine n° 09-08 relative à la protection des personnes physiques à l'égard du traitement des données à caractère personnel et aux principes du RGPD, vous disposez d'un droit d'accès, de rectification, d'opposition et de suppression de vos données.`,
-      `Vous pouvez révoquer l'accès de MarocSEO Audit à votre compte Google à tout moment :`,
-    ],
-    bullets: [
-      `En cliquant sur le bouton « Déconnecter » directement dans l'en-tête de MarocSEO Audit.`,
-      `En supprimant l'autorisation depuis votre compte Google : https://myaccount.google.com/permissions.`,
-      `En nous écrivant à ${CONTACT_EMAIL} pour toute demande liée à la confidentialité.`,
-    ],
-  },
-  {
-    id: 'modifications-privacy',
-    number: '07.',
-    title: 'Mises à jour de cette politique',
-    paragraphs: [
-      `Nous pouvons mettre à jour la présente Politique de confidentialité afin de refléter les évolutions techniques, réglementaires ou les exigences des API Google. La date de dernière mise à jour affichée en haut de cette page indique la version actuellement en vigueur.`,
-    ],
-  },
-];
+function getCurrentSiteOrigin(): string {
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return window.location.origin;
+  }
+  return 'https://seo-audit-pro.vercel.app';
+}
 
-const TERMS_SECTIONS: LegalSection[] = [
-  {
-    id: 'acceptation',
-    number: '01.',
-    title: 'Objet et acceptation des conditions',
-    paragraphs: [
-      `Les présentes Conditions d'utilisation régissent l'accès et l'utilisation de l'application web MarocSEO Audit, accessible à l'adresse ${SITE_URL}.`,
-      `En accédant à la plateforme, en lançant un audit SEO ou en connectant un compte Google Search Console, vous acceptez sans réserve les présentes conditions. Si vous n'acceptez pas ces termes, veuillez ne pas utiliser le service.`,
-    ],
-  },
-  {
-    id: 'description-service',
-    number: '02.',
-    title: 'Description du service',
-    paragraphs: [
-      `MarocSEO Audit met à disposition un tableau de bord d'analyse SEO pensé pour les boutiques e-commerce opérant au Maroc. Le service comprend notamment :`,
-    ],
-    bullets: [
-      `L'analyse technique HTML de pages publiques (balises Title et Meta Description, données structurées Schema.org/Product avec devise MAD et stock, support multilingue FR/AR et RTL, HTTPS, attributs alt des images).`,
-      `L'évaluation de la vitesse et des Core Web Vitals (LCP, CLS, INP) sur mobile et ordinateur via l'API Google PageSpeed Insights.`,
-      `L'affichage en lecture seule des performances des 28 derniers jours issues de Google Search Console après autorisation OAuth explicite de l'utilisateur.`,
-      `L'export local d'un rapport d'audit au format PDF.`,
-    ],
-  },
-  {
-    id: 'utilisation-autorisee',
-    number: '03.',
-    title: 'Utilisation loyale et obligations de l’utilisateur',
-    paragraphs: [
-      `Vous vous engagez à utiliser MarocSEO Audit de manière responsable et conforme aux lois en vigueur. Il est strictement interdit de :`,
-    ],
-    bullets: [
-      `Soumettre des URLs privées, locales, internes ou des sites que vous n'êtes pas autorisé à analyser.`,
-      `Tenter de contourner les mécanismes de sécurité, les limites de requêtes (rate limiting) ou de surcharger volontairement le relais serveur.`,
-      `Utiliser le service à des fins d'extraction automatisée massive (scraping abusif) ou d'atteinte aux droits de tiers.`,
-    ],
-  },
-  {
-    id: 'services-tiers',
-    number: '04.',
-    title: 'Intégrations Google et services tiers',
-    paragraphs: [
-      `Les fonctionnalités PageSpeed Insights et Google Search Console reposent sur les API officielles de Google. Votre connexion à Google Search Console est entièrement facultative, s'effectue en lecture seule et reste soumise aux Conditions d'utilisation de Google.`,
-      `Certains sites cibles utilisent des pare-feux applicatifs (WAF) ou des protections anti-bot susceptibles de bloquer la lecture HTML distante. Dans ce cas, MarocSEO Audit affiche un avertissement clair sans perturber les autres modules d'analyse.`,
-    ],
-  },
-  {
-    id: 'propriete-intellectuelle',
-    number: '05.',
-    title: 'Propriété intellectuelle',
-    paragraphs: [
-      `L'interface, l'architecture logicielle, les textes et la marque MarocSEO Audit sont protégés par le droit de la propriété intellectuelle. Toute reproduction ou redistribution non autorisée de la plateforme est interdite.`,
-      `Les rapports PDF générés à partir de vos propres audits restent librement utilisables pour votre activité e-commerce, vos équipes internes ou vos clients.`,
-    ],
-  },
-  {
-    id: 'responsabilite',
-    number: '06.',
-    title: 'Limitation de responsabilité et disponibilité',
-    paragraphs: [
-      `MarocSEO Audit est fourni « en l'état » et selon disponibilité. Les scores SEO, recommandations techniques et indicateurs de performance ont une vocation informative et d'aide à la décision : ils ne constituent pas une garantie de positionnement dans Google ni une garantie de chiffre d'affaires.`,
-      `L'éditeur ne saurait être tenu responsable des dommages indirects, pertes d'exploitation, indisponibilités temporaires des API tierces ou erreurs d'interprétation liées aux modifications que vous appliquez sur votre boutique.`,
-    ],
-  },
-  {
-    id: 'droit-applicable',
-    number: '07.',
-    title: 'Modification des conditions, droit applicable et contact',
-    paragraphs: [
-      `Nous nous réservons le droit d'adapter les présentes Conditions d'utilisation à tout moment afin de suivre l'évolution du service. Les conditions applicables sont celles en vigueur à la date de votre utilisation.`,
-      `Les présentes conditions sont soumises au droit marocain. Pour toute question ou réclamation, veuillez nous contacter par e-mail à ${CONTACT_EMAIL}.`,
-    ],
-  },
-];
+function buildPrivacySections(siteUrl: string): LegalSection[] {
+  return [
+    {
+      id: 'editeur',
+      number: '01.',
+      title: 'Identité du service et portée',
+      paragraphs: [
+        `La présente Politique de confidentialité explique comment SEO Audit Pro (accessible à l'adresse ${siteUrl}) collecte, utilise et protège les informations lors de l'utilisation de notre outil d'audit SEO, PageSpeed Insights et Google Search Console dédié aux boutiques e-commerce.`,
+        `En utilisant SEO Audit Pro, vous acceptez les pratiques décrites sur cette page. Pour toute question relative à vos données personnelles, vous pouvez nous contacter directement à l'adresse ${CONTACT_EMAIL}.`,
+      ],
+    },
+    {
+      id: 'donnees-traitees',
+      number: '02.',
+      title: 'Données traitées lors des audits',
+      paragraphs: [
+        `SEO Audit Pro est conçu selon un principe de minimisation stricte des données. Nous traitons uniquement les informations nécessaires à l'exécution de votre audit :`,
+      ],
+      bullets: [
+        `URL publique soumise pour l'analyse : transmise à notre relais serveur sécurisé pour inspecter le code HTML public (balises title, meta description, données structurées Schema.org/Product avec devise ISO 4217 et stock, balises lang/hreflang, images) ainsi qu'à l'API officielle Google PageSpeed Insights.`,
+        `Données Google Search Console (optionnelles) : uniquement si vous cliquez sur « Connecter Google Search Console » et accordez votre consentement via Google OAuth 2.0 avec la permission en lecture seule (https://www.googleapis.com/auth/webmasters.readonly).`,
+        `Portée exacte des données Google lues : la liste de vos propriétés Search Console vérifiées ainsi que les indicateurs de recherche des 28 derniers jours (mots-clés, clics, impressions, CTR moyen et position moyenne).`,
+      ],
+    },
+    {
+      id: 'google-api-policy',
+      number: '03.',
+      title: 'Utilisation des données Google API (Google Limited Use)',
+      paragraphs: [
+        `L'utilisation et le transfert par SEO Audit Pro des informations reçues des API Google respectent strictement la Politique relative aux données utilisateur des services d'API Google (Google API Services User Data Policy), y compris les exigences d'Utilisation limitée (Limited Use).`,
+        `Plus précisément, concernant vos données Google Search Console :`,
+      ],
+      bullets: [
+        `Elles servent exclusivement à afficher vos indicateurs de performance SEO dans votre tableau de bord et, si vous cliquez sur « Télécharger le rapport PDF », à générer le rapport directement dans votre navigateur.`,
+        `Elles ne sont jamais vendues, louées, ni partagées avec des tiers à des fins publicitaires, commerciales ou de courtage de données.`,
+        `Elles ne sont pas utilisées pour entraîner des modèles d'intelligence artificielle ou d'apprentissage automatique.`,
+        `Aucune modification n'est jamais apportée à votre compte Google Search Console (accès strictement limité à la lecture seule).`,
+      ],
+    },
+    {
+      id: 'stockage-securite',
+      number: '04.',
+      title: 'Stockage, conservation et sécurité',
+      paragraphs: [
+        `Votre jeton d'accès Google OAuth (access_token) est conservé exclusivement dans la mémoire temporaire (RAM) de votre onglet de navigateur pendant la session en cours. Il n'est ni écrit dans le stockage local (localStorage), ni envoyé ou stocké dans une base de données sur nos serveurs.`,
+        `Dès que vous cliquez sur « Déconnecter » ou fermez votre onglet, la session Google Search Console est immédiatement effacée et le jeton révoqué côté client.`,
+        `Toutes les communications entre votre navigateur, nos routes serveur sécurisées et les services Google sont chiffrées via HTTPS (TLS). Les clés techniques côté serveur (comme la clé API PageSpeed) ne sont jamais exposées au navigateur.`,
+      ],
+    },
+    {
+      id: 'cookies-journaux',
+      number: '05.',
+      title: 'Cookies et journaux techniques',
+      paragraphs: [
+        `SEO Audit Pro n'utilise aucun cookie publicitaire ni outil de suivi comportemental tiers. Des journaux techniques standard d'hébergement (adresse IP anonymisée ou horodatage de requête) peuvent être traités temporairement par l'infrastructure d'hébergement afin d'assurer la sécurité, prévenir les abus et limiter le débit des requêtes.`,
+      ],
+    },
+    {
+      id: 'droits-revocation',
+      number: '06.',
+      title: 'Révocation de l’accès et droits des utilisateurs',
+      paragraphs: [
+        `Conformément aux principes internationaux de protection des données personnelles et au RGPD, vous disposez d'un droit d'accès, de rectification, d'opposition et de suppression de vos données.`,
+        `Vous pouvez révoquer l'accès de SEO Audit Pro à votre compte Google à tout moment :`,
+      ],
+      bullets: [
+        `En cliquant sur le bouton « Déconnecter » directement dans l'en-tête de SEO Audit Pro.`,
+        `En supprimant l'autorisation depuis votre compte Google : https://myaccount.google.com/permissions.`,
+        `En nous écrivant à ${CONTACT_EMAIL} pour toute demande liée à la confidentialité.`,
+      ],
+    },
+    {
+      id: 'modifications-privacy',
+      number: '07.',
+      title: 'Mises à jour de cette politique',
+      paragraphs: [
+        `Nous pouvons mettre à jour la présente Politique de confidentialité afin de refléter les évolutions techniques, réglementaires ou les exigences des API Google. La date de dernière mise à jour affichée en haut de cette page indique la version actuellement en vigueur.`,
+      ],
+    },
+  ];
+}
+
+function buildTermsSections(siteUrl: string): LegalSection[] {
+  return [
+    {
+      id: 'acceptation',
+      number: '01.',
+      title: 'Objet et acceptation des conditions',
+      paragraphs: [
+        `Les présentes Conditions d'utilisation régissent l'accès et l'utilisation de l'application web SEO Audit Pro, accessible à l'adresse ${siteUrl}.`,
+        `En accédant à la plateforme, en lançant un audit SEO ou en connectant un compte Google Search Console, vous acceptez sans réserve les présentes conditions. Si vous n'acceptez pas ces termes, veuillez ne pas utiliser le service.`,
+      ],
+    },
+    {
+      id: 'description-service',
+      number: '02.',
+      title: 'Description du service',
+      paragraphs: [
+        `SEO Audit Pro met à disposition un tableau de bord d'analyse SEO pensé pour les boutiques e-commerce internationales. Le service comprend notamment :`,
+      ],
+      bullets: [
+        `L'analyse technique HTML de pages publiques (balises Title et Meta Description, données structurées Schema.org/Product avec devise ISO 4217 et stock, ciblage linguistique hreflang, HTTPS, attributs alt des images).`,
+        `L'évaluation de la vitesse et des Core Web Vitals (LCP, CLS, INP) sur mobile et ordinateur via l'API Google PageSpeed Insights.`,
+        `L'affichage en lecture seule des performances des 28 derniers jours issues de Google Search Console après autorisation OAuth explicite de l'utilisateur.`,
+        `L'export local d'un rapport d'audit au format PDF.`,
+      ],
+    },
+    {
+      id: 'utilisation-autorisee',
+      number: '03.',
+      title: 'Utilisation loyale et obligations de l’utilisateur',
+      paragraphs: [
+        `Vous vous engagez à utiliser SEO Audit Pro de manière responsable et conforme aux lois en vigueur. Il est strictement interdit de :`,
+      ],
+      bullets: [
+        `Soumettre des URLs privées, locales, internes ou des sites que vous n'êtes pas autorisé à analyser.`,
+        `Tenter de contourner les mécanismes de sécurité, les limites de requêtes (rate limiting) ou de surcharger volontairement le relais serveur.`,
+        `Utiliser le service à des fins d'extraction automatisée massive (scraping abusif) ou d'atteinte aux droits de tiers.`,
+      ],
+    },
+    {
+      id: 'services-tiers',
+      number: '04.',
+      title: 'Intégrations Google et services tiers',
+      paragraphs: [
+        `Les fonctionnalités PageSpeed Insights et Google Search Console reposent sur les API officielles de Google. Votre connexion à Google Search Console est entièrement facultative, s'effectue en lecture seule et reste soumise aux Conditions d'utilisation de Google.`,
+        `Certains sites cibles utilisent des pare-feux applicatifs (WAF) ou des protections anti-bot susceptibles de bloquer la lecture HTML distante. Dans ce cas, SEO Audit Pro affiche un avertissement clair sans perturber les autres modules d'analyse.`,
+      ],
+    },
+    {
+      id: 'propriete-intellectuelle',
+      number: '05.',
+      title: 'Propriété intellectuelle',
+      paragraphs: [
+        `L'interface, l'architecture logicielle, les textes et la marque SEO Audit Pro sont protégés par le droit de la propriété intellectuelle. Toute reproduction ou redistribution non autorisée de la plateforme est interdite.`,
+        `Les rapports PDF générés à partir de vos propres audits restent librement utilisables pour votre activité e-commerce, vos équipes internes ou vos clients.`,
+      ],
+    },
+    {
+      id: 'responsabilite',
+      number: '06.',
+      title: 'Limitation de responsabilité et disponibilité',
+      paragraphs: [
+        `SEO Audit Pro est fourni « en l'état » et selon disponibilité. Les scores SEO, recommandations techniques et indicateurs de performance ont une vocation informative et d'aide à la décision : ils ne constituent pas une garantie de positionnement dans Google ni une garantie de chiffre d'affaires.`,
+        `L'éditeur ne saurait être tenu responsable des dommages indirects, pertes d'exploitation, indisponibilités temporaires des API tierces ou erreurs d'interprétation liées aux modifications que vous appliquez sur votre boutique.`,
+      ],
+    },
+    {
+      id: 'droit-applicable',
+      number: '07.',
+      title: 'Modification des conditions, droit applicable et contact',
+      paragraphs: [
+        `Nous nous réservons le droit d'adapter les présentes Conditions d'utilisation à tout moment afin de suivre l'évolution du service. Les conditions applicables sont celles en vigueur à la date de votre utilisation.`,
+        `Les présentes conditions sont régies par le droit applicable au lieu d'établissement de l'éditeur, sans préjudice des dispositions impératives applicables aux consommateurs. Pour toute question ou réclamation, veuillez nous contacter par e-mail à ${CONTACT_EMAIL}.`,
+      ],
+    },
+  ];
+}
 
 export function LegalPage({ page, onNavigateRoute }: LegalPageProps) {
   const isPrivacy = page === 'privacy';
-  const sections = isPrivacy ? PRIVACY_SECTIONS : TERMS_SECTIONS;
+  const siteUrl = getCurrentSiteOrigin();
+  const sections = isPrivacy
+    ? buildPrivacySections(siteUrl)
+    : buildTermsSections(siteUrl);
 
   const handleRouteClick =
     (target: AppRoute) => (e: MouseEvent<HTMLAnchorElement>) => {
@@ -238,10 +251,10 @@ export function LegalPage({ page, onNavigateRoute }: LegalPageProps) {
         {/* Document Header */}
         <header className="border-b border-slate-200 px-6 py-8 sm:px-10 sm:py-10">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-500">
-            <span>MarocSEO Audit</span>
+            <span>SEO Audit Pro</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono text-slate-700">
-              {isPrivacy ? `${SITE_URL}/privacy` : `${SITE_URL}/terms`}
+              {isPrivacy ? '/privacy' : '/terms'}
             </span>
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">Mis à jour le {LAST_UPDATED}</span>
@@ -259,7 +272,7 @@ export function LegalPage({ page, onNavigateRoute }: LegalPageProps) {
           <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
             {isPrivacy
               ? "Transparence complète sur la gestion des URLs auditées, l'accès en lecture seule à Google Search Console et la conformité avec les exigences Google API Limited Use."
-              : "Règles d'utilisation de MarocSEO Audit, cadre des intégrations Google PageSpeed Insights et Search Console, et responsabilités respectives."}
+              : "Règles d'utilisation de SEO Audit Pro, cadre des intégrations Google PageSpeed Insights et Search Console, et responsabilités respectives."}
           </p>
 
           {/* Key commitments summary strip */}

@@ -263,7 +263,7 @@ export default async function handler(
   if (!isAllowedSameOriginRequest(req.headers)) {
     sendJson(res, 403, {
       code: 'FORBIDDEN_ORIGIN',
-      error: 'Requête cross-origin refusée par le serveur MarocSEO.',
+      error: 'Requête cross-origin refusée par le serveur d’audit.',
     });
     return;
   }
@@ -378,7 +378,7 @@ export default async function handler(
     sendJson(res, 502, {
       code: 'UPSTREAM_ERROR',
       error:
-        'Impossible de joindre Google PageSpeed Insights depuis le serveur MarocSEO.',
+        'Impossible de joindre Google PageSpeed Insights depuis le serveur d’audit.',
     });
   } finally {
     clearTimeout(timer);

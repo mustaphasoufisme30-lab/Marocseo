@@ -32,7 +32,7 @@ export function downloadAuditPdfReport(
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16);
-  doc.text('MarocSEO Audit', marginX, 13);
+  doc.text('SEO Audit Pro', marginX, 13);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   doc.text(model.title, marginX, 20);
@@ -80,7 +80,7 @@ export function downloadAuditPdfReport(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
   doc.setTextColor(15, 23, 42);
-  doc.text('2. Diagnostic SEO E-commerce Maroc', marginX, y);
+  doc.text('2. Diagnostic SEO E-commerce', marginX, y);
   y += 5;
   doc.setDrawColor(226, 232, 240);
   doc.line(marginX, y, pageWidth - marginX, y);
@@ -120,7 +120,7 @@ export function downloadAuditPdfReport(
   doc.setFontSize(8.5);
   doc.setTextColor(100, 116, 139);
   doc.text('Indicateur', marginX, y);
-  doc.text('Mobile (4G Maroc)', marginX + 108, y);
+  doc.text('Mobile (4G)', marginX + 108, y);
   doc.text('Desktop', marginX + 150, y);
   y += 5;
 
@@ -175,7 +175,7 @@ export function downloadAuditPdfReport(
   // Footer
   doc.setFontSize(8);
   doc.setTextColor(148, 163, 184);
-  doc.text('MarocSEO Audit — Rapport généré localement pour évaluation SEO e-commerce Maroc.', marginX, 288);
+  doc.text('SEO Audit Pro — Rapport généré localement pour évaluation SEO e-commerce.', marginX, 288);
 
   doc.save(model.fileName);
   return model.fileName;

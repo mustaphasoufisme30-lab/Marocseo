@@ -40,6 +40,8 @@ interface FetchProxyOptions {
   includeServerProxy?: boolean;
 }
 
+const ISO_CURRENCY_REGEX = /^[A-Z]{3}$/;
+
 function isLikelyBlockedHtml(html: string): boolean {
   const sample = html.slice(0, 4000).toLowerCase();
   return (
@@ -231,7 +233,7 @@ export async function fetchHtmlViaCorsProxies(
 
 interface ProductSchemaSignals {
   hasProductSchema: boolean;
-  hasMadCurrency: boolean;
+  hasValidCurrency: boolean;
   hasAvailability: boolean;
   detectedCurrencies: string[];
   detectedAvailabilities: string[];
@@ -243,7 +245,7 @@ function collectProductSchemaSignals(doc: Document): ProductSchemaSignals {
   );
 
   let hasProductSchema = false;
-  let hasMadCurrency = false;
+  let hasValidCurrency = false;
   let hasAvailability = false;
   const currencies = new Set<string>();
   const availabilities = new Set<string>();
@@ -259,8 +261,8 @@ function collectProductSchemaSignals(doc: Document): ProductSchemaSignals {
       if (typeof record.priceCurrency === 'string' && record.priceCurrency.trim()) {
         const cur = record.priceCurrency.trim().toUpperCase();
         currencies.add(cur);
-        if (cur === 'MAD') {
-          hasMadCurrency = true;
+        if (ISO_CURRENCY_REGEX.test(cur)) {
+          hasValidCurrency = true;
         }
       }
       if (typeof record.availability === 'string' && record.availability.trim()) {
@@ -323,7 +325,7 @@ function collectProductSchemaSignals(doc: Document): ProductSchemaSignals {
 
   return {
     hasProductSchema,
-    hasMadCurrency,
+    hasValidCurrency,
     hasAvailability,
     detectedCurrencies: Array.from(currencies),
     detectedAvailabilities: Array.from(availabilities),
@@ -356,7 +358,7 @@ function extractCleanStoreName(titleText: string): string | null {
   return titleText.slice(0, 48).trim() || null;
 }
 
-export function analyzeMoroccoEcommerceHtml(
+export function analyzeEcommerceHtml(
   html: string,
   targetUrl: string,
   proxyUsed: SeoProxySource = 'server',
@@ -370,21 +372,21 @@ export function analyzeMoroccoEcommerceHtml(
   let titleSeverity: CheckSeverity = 'critique';
   let titleSummary = 'Aucune balise <title> détectée dans le code HTML.';
   let titleRec =
-    'Ajoutez une balise <title> unique entre 30 et 65 caractères incluant votre produit principal et « Maroc » ou votre ville.';
+    'Ajoutez une balise <title> unique entre 30 et 65 caractères incluant votre produit principal, votre marque et votre proposition de valeur.';
 
   if (titleLen >= 30 && titleLen <= 65) {
     titlePoints = 15;
     titleSeverity = 'conforme';
     titleSummary = `Balise Title détectée (${titleLen} caractères) : « ${titleText} ».`;
     titleRec =
-      'Longueur optimale pour Google.co.ma. Vérifiez que vos mots-clés commerciaux principaux figurent au début du titre.';
+      'Longueur optimale pour Google. Vérifiez que vos mots-clés commerciaux principaux figurent au début du titre.';
   } else if (titleLen > 0) {
     titlePoints = 8;
     titleSeverity = 'ameliorer';
     titleSummary = `Balise Title présente mais longueur non optimale (${titleLen} caractères) : « ${titleText.slice(0, 80)}${titleLen > 80 ? '…' : ''} ».`;
     titleRec =
       titleLen < 30
-        ? 'Enrichissez la balise <title> (30 à 65 caractères) en ajoutant le type de produit, la livraison Maroc ou la mention prix MAD.'
+        ? 'Enrichissez la balise <title> (30 à 65 caractères) en ajoutant la catégorie produit, la marque ou un bénéfice client.'
         : 'Raccourcissez la balise <title> sous 65 caractères pour éviter qu’elle soit tronquée dans les résultats Google mobile.';
   }
 
@@ -399,7 +401,7 @@ export function analyzeMoroccoEcommerceHtml(
     affectedPages: titleSeverity === 'conforme' ? 0 : 1,
     pointsEarned: titlePoints,
     pointsMax: 15,
-    snippet: titleLen === 0 ? '<title>Nom du Produit — Boutique en ligne Maroc (Livraison 24h)</title>' : undefined,
+    snippet: titleLen === 0 ? '<title>Nom du Produit — Boutique Officielle (Livraison Express)</title>' : undefined,
   };
 
   // 2. Meta Description optimisée (15 pts)
@@ -415,21 +417,21 @@ export function analyzeMoroccoEcommerceHtml(
   let metaSeverity: CheckSeverity = 'critique';
   let metaSummary = 'Aucune balise <meta name="description"> détectée.';
   let metaRec =
-    'Rédigez une méta-description engageante de 70 à 165 caractères mentionnant le prix en MAD, le paiement à la livraison (COD) ou CMI.';
+    'Rédigez une méta-description engageante de 70 à 165 caractères mentionnant vos points forts (livraison rapide, retours faciles, paiement sécurisé).';
 
   if (metaLen >= 70 && metaLen <= 165) {
     metaPoints = 15;
     metaSeverity = 'conforme';
     metaSummary = `Meta Description optimisée (${metaLen} caractères) détectée.`;
     metaRec =
-      'Longueur idéale pour maximiser le taux de clic (CTR) sur Google.co.ma. Veillez à ce qu’elle reste unique par fiche produit.';
+      'Longueur idéale pour maximiser le taux de clic (CTR) sur Google. Veillez à ce qu’elle reste unique par fiche produit.';
   } else if (metaLen > 0) {
     metaPoints = 8;
     metaSeverity = 'ameliorer';
     metaSummary = `Meta Description présente mais longueur à ajuster (${metaLen} caractères).`;
     metaRec =
       metaLen < 70
-        ? 'Développez votre méta-description entre 70 et 165 caractères avec un appel à l’action (livraison partout au Maroc, paiement sécurisé).'
+        ? 'Développez votre méta-description entre 70 et 165 caractères avec un appel à l’action clair (expédition rapide, paiement sécurisé).'
         : 'Condensez votre méta-description sous 165 caractères afin que votre promesse commerciale reste entièrement visible sur mobile.';
   }
 
@@ -446,15 +448,15 @@ export function analyzeMoroccoEcommerceHtml(
     pointsMax: 15,
     snippet:
       metaLen === 0
-        ? '<meta name="description" content="Découvrez notre collection au Maroc. Prix en MAD, paiement CMI ou à la livraison, expédition rapide Casablanca, Rabat et Marrakech." />'
+        ? '<meta name="description" content="Découvrez notre collection en ligne. Paiement sécurisé, expédition internationale rapide et retours sous 30 jours." />'
         : undefined,
   };
 
-  // 3. Schema.org/Product JSON-LD (MAD + disponibilité) (25 pts)
+  // 3. Schema.org/Product JSON-LD (devise ISO 4217 + disponibilité) (25 pts)
   const schema = collectProductSchemaSignals(doc);
   let schemaPoints = 0;
   if (schema.hasProductSchema) schemaPoints += 10;
-  if (schema.hasMadCurrency) schemaPoints += 8;
+  if (schema.hasValidCurrency) schemaPoints += 8;
   if (schema.hasAvailability) schemaPoints += 7;
 
   const schemaSeverity: CheckSeverity =
@@ -466,31 +468,31 @@ export function analyzeMoroccoEcommerceHtml(
     schemaSummary =
       'Aucun bloc JSON-LD Schema.org/Product détecté dans script[type="application/ld+json"].';
     schemaRec =
-      'Intégrez un script JSON-LD @type="Product" contenant un objet offers avec priceCurrency="MAD", price et availability (https://schema.org/InStock) pour afficher le prix en dirhams dans Google.';
+      'Intégrez un script JSON-LD @type="Product" contenant un objet offers avec priceCurrency (code ISO 4217, ex. "EUR" ou "USD"), price et availability (https://schema.org/InStock) pour activer les résultats enrichis Google Shopping.';
   } else if (schemaPoints === 25) {
-    schemaSummary = `Schema.org/Product valide détecté avec devise MAD et disponibilité (${schema.detectedAvailabilities[0] ?? 'InStock'}).`;
+    schemaSummary = `Schema.org/Product valide détecté avec devise ${schema.detectedCurrencies.join(', ')} et disponibilité (${schema.detectedAvailabilities[0] ?? 'InStock'}).`;
     schemaRec =
-      'Balisage e-commerce Maroc conforme. Ajoutez AggregateRating et shippingDetails pour enrichir encore vos résultats Google Shopping.';
+      'Balisage e-commerce conforme. Ajoutez AggregateRating et shippingDetails pour enrichir encore vos résultats Google Shopping.';
   } else {
     const missingParts: string[] = [];
-    if (!schema.hasMadCurrency) {
+    if (!schema.hasValidCurrency) {
       const found =
         schema.detectedCurrencies.length > 0
-          ? `devise détectée : ${schema.detectedCurrencies.join(', ')}`
+          ? `valeur détectée invalide : ${schema.detectedCurrencies.join(', ')}`
           : 'priceCurrency absent';
-      missingParts.push(`devise MAD manquante (${found})`);
+      missingParts.push(`devise ISO 4217 manquante (${found})`);
     }
     if (!schema.hasAvailability) {
       missingParts.push('propriété availability (stock) manquante');
     }
     schemaSummary = `Schema.org/Product détecté, mais incomplet : ${missingParts.join(' et ')}.`;
     schemaRec =
-      'Complétez le nœud "offers" du JSON-LD Product avec "priceCurrency": "MAD" et "availability": "https://schema.org/InStock" pour activer les extraits enrichis au Maroc.';
+      'Complétez le nœud "offers" du JSON-LD Product avec "priceCurrency" au format ISO 4217 (ex. "EUR", "USD", "GBP") et "availability": "https://schema.org/InStock".';
   }
 
   const schemaCheck: SeoCheckItem = {
-    id: 'live-schema-product-mad',
-    title: 'Données structurées Schema.org/Product (prix MAD et disponibilité)',
+    id: 'live-schema-product',
+    title: 'Données structurées Schema.org/Product (prix, devise ISO et stock)',
     category: 'Données structurées',
     severity: schemaSeverity,
     impact: 'Élevé',
@@ -501,52 +503,62 @@ export function analyzeMoroccoEcommerceHtml(
     pointsMax: 25,
     snippet:
       schemaPoints < 25
-        ? '<script type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":"Produit","offers":{"@type":"Offer","priceCurrency":"MAD","price":"490.00","availability":"https://schema.org/InStock"}}</script>'
+        ? '<script type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":"Produit","offers":{"@type":"Offer","priceCurrency":"EUR","price":"49.00","availability":"https://schema.org/InStock"}}</script>'
         : undefined,
   };
 
-  // 4. Support multilingue Maroc (hreflang fr & ar + dir="rtl") (20 pts)
+  // 4. Ciblage linguistique & international (lang + hreflang) (20 pts)
+  const htmlLang = (doc.documentElement?.getAttribute('lang') ?? '').trim();
+  const hasHtmlLang = htmlLang.length >= 2;
   const hreflangLinks = Array.from(doc.querySelectorAll('link[hreflang]'));
-  const hreflangs = hreflangLinks
-    .map((el) => el.getAttribute('hreflang')?.trim().toLowerCase() ?? '')
-    .filter(Boolean);
+  const hreflangs = Array.from(
+    new Set(
+      hreflangLinks
+        .map((el) => el.getAttribute('hreflang')?.trim().toLowerCase() ?? '')
+        .filter(Boolean),
+    ),
+  );
 
-  const hasFr = hreflangs.some((code) => code === 'fr' || code.startsWith('fr-'));
-  const hasAr = hreflangs.some((code) => code === 'ar' || code.startsWith('ar-'));
-  const hasRtl =
-    doc.documentElement?.getAttribute('dir')?.toLowerCase() === 'rtl' ||
-    doc.querySelector('[dir="rtl" i]') !== null;
+  const hasHreflang = hreflangs.length > 0;
+  const hasInternationalCoverage =
+    hreflangs.includes('x-default') ||
+    hreflangs.length >= 2 ||
+    Boolean(doc.documentElement?.getAttribute('dir'));
 
   let multiPoints = 0;
-  if (hasFr) multiPoints += 7;
-  if (hasAr) multiPoints += 7;
-  if (hasRtl) multiPoints += 6;
+  if (hasHtmlLang) multiPoints += 8;
+  if (hasHreflang) multiPoints += 8;
+  if (hasInternationalCoverage) multiPoints += 4;
 
   const multiSeverity: CheckSeverity =
-    multiPoints === 20 ? 'conforme' : multiPoints >= 7 ? 'ameliorer' : 'critique';
+    multiPoints >= 16 ? 'conforme' : multiPoints >= 8 ? 'ameliorer' : 'critique';
 
   const multiDetails: string[] = [];
-  multiDetails.push(hasFr ? 'hreflang fr présent' : 'hreflang fr absent');
-  multiDetails.push(hasAr ? 'hreflang ar présent' : 'hreflang ar absent');
-  multiDetails.push(hasRtl ? 'dir="rtl" détecté' : 'attribut dir="rtl" absent');
+  multiDetails.push(hasHtmlLang ? `lang="${htmlLang}" détecté` : 'attribut <html lang> absent');
+  multiDetails.push(
+    hasHreflang ? `${hreflangs.length} balise(s) hreflang présente(s)` : 'balises hreflang absentes',
+  );
+  if (hreflangs.includes('x-default')) {
+    multiDetails.push('x-default configuré');
+  }
 
   const multiCheck: SeoCheckItem = {
-    id: 'live-multilingual-maroc',
-    title: 'Support multilingue Maroc (hreflang fr / ar et dir="rtl")',
-    category: 'SEO Local Maroc',
+    id: 'live-international-hreflang',
+    title: 'Ciblage linguistique & SEO international (lang et hreflang)',
+    category: 'SEO International',
     severity: multiSeverity,
     impact: 'Élevé',
-    summary: `Signaux détectés : ${multiDetails.join(' · ')}.${hreflangs.length > 0 ? ` (${hreflangs.slice(0, 5).join(', ')})` : ''}`,
+    summary: `Signaux détectés : ${multiDetails.join(' · ')}.${hreflangs.length > 0 ? ` (${hreflangs.slice(0, 6).join(', ')})` : ''}`,
     recommendation:
-      multiPoints === 20
-        ? 'Excellente couverture bilingue FR/AR avec prise en charge RTL pour le marché marocain.'
-        : 'Déclarez les balises <link rel="alternate" hreflang="fr-MA"> et hreflang="ar-MA", et appliquez dir="rtl" sur vos pages ou blocs en arabe.',
+      multiPoints >= 16
+        ? 'Bonne configuration linguistique et internationale pour guider l’indexation Google par langue et pays.'
+        : 'Déclarez l’attribut <html lang="..."> et ajoutez des balises <link rel="alternate" hreflang="..."> réciproques (incluant x-default) pour vos marchés cibles.',
     affectedPages: multiSeverity === 'conforme' ? 0 : 1,
     pointsEarned: multiPoints,
     pointsMax: 20,
     snippet:
       multiPoints < 20
-        ? '<link rel="alternate" hreflang="fr-MA" href="https://votreboutique.ma/fr/" />\n<link rel="alternate" hreflang="ar-MA" href="https://votreboutique.ma/ar/" />'
+        ? '<link rel="alternate" hreflang="fr" href="https://www.votre-boutique.com/fr/" />\n<link rel="alternate" hreflang="en" href="https://www.votre-boutique.com/en/" />\n<link rel="alternate" hreflang="x-default" href="https://www.votre-boutique.com/" />'
         : undefined,
   };
 
@@ -563,8 +575,8 @@ export function analyzeMoroccoEcommerceHtml(
       ? `La boutique est servie via HTTPS (${targetUrl}).`
       : `Protocole non sécurisé détecté (${targetUrl}) : absence de chiffrement HTTPS.`,
     recommendation: isHttps
-      ? 'Maintenez la redirection permanente 301 de HTTP vers HTTPS et l’en-tête HSTS pour sécuriser les paiements CMI.'
-      : 'Activez immédiatement un certificat SSL (HTTPS) et redirigez tout le trafic HTTP en 301 vers HTTPS. Indispensable pour le SEO et le paiement CMI au Maroc.',
+      ? 'Maintenez la redirection permanente 301 de HTTP vers HTTPS et l’en-tête HSTS pour sécuriser les paiements en ligne.'
+      : 'Activez immédiatement un certificat SSL (HTTPS) et redirigez tout le trafic HTTP en 301 vers HTTPS. Indispensable pour le SEO et le paiement sécurisé.',
     affectedPages: isHttps ? 0 : 1,
     pointsEarned: httpsPoints,
     pointsMax: 10,
@@ -604,7 +616,7 @@ export function analyzeMoroccoEcommerceHtml(
     altSeverity = 'ameliorer';
     altSummary = `${missingAltCount} image(s) sur ${totalImages} n’ont pas d’attribut alt (${Math.round(altRatio * 100)} % couvertes).`;
     altRec =
-      'Ajoutez un attribut alt descriptif sur chaque photo produit (ex. "Caftan marocain brodé main vert émeraude") pour capter du trafic sur Google Images.';
+      'Ajoutez un attribut alt descriptif sur chaque photo produit (ex. "Lampe de table en céramique artisanale beige") pour capter du trafic sur Google Images.';
   } else {
     altPoints = 3;
     altSeverity = 'critique';
@@ -654,17 +666,17 @@ export function analyzeMoroccoEcommerceHtml(
       total: 3,
     },
     {
-      id: 'schema-mad',
-      label: 'Données structurées MAD',
+      id: 'schema-product',
+      label: 'Données structurées Product',
       score: schemaScore,
-      passed: [schema.hasProductSchema, schema.hasMadCurrency, schema.hasAvailability].filter(Boolean).length,
+      passed: [schema.hasProductSchema, schema.hasValidCurrency, schema.hasAvailability].filter(Boolean).length,
       total: 3,
     },
     {
-      id: 'multilingue-maroc',
-      label: 'Multilingue FR / AR & RTL',
+      id: 'seo-international',
+      label: 'SEO International & Langues',
       score: multiScore,
-      passed: [hasFr, hasAr, hasRtl].filter(Boolean).length,
+      passed: [hasHtmlLang, hasHreflang, hasInternationalCoverage].filter(Boolean).length,
       total: 3,
     },
     {
@@ -727,29 +739,29 @@ export function buildBlockedSeoAnalysis(
       pointsMax: 30,
     },
     {
-      id: 'blocked-schema-mad',
-      title: 'Données structurées Schema.org/Product MAD (non vérifiables)',
+      id: 'blocked-schema-product',
+      title: 'Données structurées Schema.org/Product (non vérifiables)',
       category: 'Données structurées',
       severity: 'critique',
       impact: 'Élevé',
       summary:
         'L’analyse des scripts JSON-LD nécessite l’accès au code source HTML de la boutique.',
       recommendation:
-        'Testez manuellement votre fiche produit dans l’outil Google Rich Results Test en vérifiant priceCurrency: "MAD" et availability.',
+        'Testez manuellement votre fiche produit dans l’outil Google Rich Results Test en vérifiant priceCurrency (code ISO 4217) et availability.',
       affectedPages: 1,
       pointsEarned: 0,
       pointsMax: 25,
     },
     {
-      id: 'blocked-multilingual',
-      title: 'Support multilingue FR / AR & RTL (non vérifiable)',
-      category: 'SEO Local Maroc',
+      id: 'blocked-international',
+      title: 'Ciblage linguistique & hreflang (non vérifiable)',
+      category: 'SEO International',
       severity: 'critique',
       impact: 'Élevé',
       summary:
-        'Impossible d’inspecter les balises link[hreflang] et dir="rtl" tant que le HTML reste inaccessible.',
+        'Impossible d’inspecter les balises <html lang> et link[hreflang] tant que le HTML reste inaccessible.',
       recommendation:
-        'Assurez-vous que vos balises hreflang fr-MA / ar-MA sont rendues directement dans le <head> HTML.',
+        'Assurez-vous que vos balises hreflang sont rendues directement dans le <head> HTML côté serveur.',
       affectedPages: 1,
       pointsEarned: 0,
       pointsMax: 20,
@@ -777,8 +789,8 @@ export function buildBlockedSeoAnalysis(
     seoScore: httpsPoints,
     seoPillars: [
       { id: 'balises-images', label: 'Balises & Images ALT', score: 0, passed: 0, total: 3 },
-      { id: 'schema-mad', label: 'Données structurées MAD', score: 0, passed: 0, total: 3 },
-      { id: 'multilingue-maroc', label: 'Multilingue FR / AR & RTL', score: 0, passed: 0, total: 3 },
+      { id: 'schema-product', label: 'Données structurées Product', score: 0, passed: 0, total: 3 },
+      { id: 'seo-international', label: 'SEO International & Langues', score: 0, passed: 0, total: 3 },
       { id: 'securite-https', label: 'Sécurité SSL (HTTPS)', score: isHttps ? 100 : 0, passed: isHttps ? 1 : 0, total: 1 },
     ],
     seoChecks: blockedChecks,
@@ -787,7 +799,7 @@ export function buildBlockedSeoAnalysis(
   };
 }
 
-export async function runMoroccoSeoHtmlAudit(
+export async function runSeoHtmlAudit(
   targetUrl: string,
   options?: FetchProxyOptions,
 ): Promise<LiveSeoAnalysisResult> {
@@ -795,5 +807,5 @@ export async function runMoroccoSeoHtmlAudit(
   if (!fetchResult.ok) {
     return buildBlockedSeoAnalysis(targetUrl, fetchResult.reason);
   }
-  return analyzeMoroccoEcommerceHtml(fetchResult.html, targetUrl, fetchResult.proxyUsed);
+  return analyzeEcommerceHtml(fetchResult.html, targetUrl, fetchResult.proxyUsed);
 }

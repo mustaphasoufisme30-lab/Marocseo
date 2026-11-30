@@ -228,7 +228,7 @@ export function SearchConsoleTab({
               Aucun site vérifié dans ce compte Google Search Console
             </p>
             <p className="mx-auto mt-1.5 max-w-lg text-sm text-slate-600">
-              Ajoutez et vérifiez votre boutique marocaine dans Google Search Console, puis rechargez la liste de vos propriétés.
+              Ajoutez et vérifiez votre boutique dans Google Search Console, puis rechargez la liste de vos propriétés.
             </p>
             <button
               type="button"
@@ -485,7 +485,7 @@ export function SearchConsoleTab({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="font-display text-base font-semibold text-slate-950">
-              Performance de recherche Google (Aperçu Maroc)
+              Performance de recherche Google (Aperçu)
             </h3>
             <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
               {report.searchConsole.indexedPages.toLocaleString('fr-FR')} pages indexées ·{' '}
@@ -736,7 +736,7 @@ export function SearchConsoleTab({
             <thead>
               <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500">
                 <th scope="col" className="py-3 pr-4">
-                  {tableView === 'queries' ? 'Requête (Google.co.ma)' : 'Chemin URL'}
+                  {tableView === 'queries' ? 'Requête (Google)' : 'Chemin URL'}
                 </th>
                 {tableView === 'queries' && (
                   <th scope="col" className="py-3 px-4 whitespace-nowrap">

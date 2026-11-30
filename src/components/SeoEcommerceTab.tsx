@@ -87,7 +87,7 @@ export function SeoEcommerceTab({
   const isBlocked = report.seoCrawlStatus === 'blocked';
   const proxyLabel =
     report.seoProxyUsed === 'server'
-      ? 'Serveur MarocSEO (/api/fetch-html)'
+      ? 'Serveur d’audit (/api/fetch-html)'
       : report.seoProxyUsed === 'allorigins'
         ? 'api.allorigins.win'
         : report.seoProxyUsed === 'codetabs'
@@ -154,7 +154,7 @@ export function SeoEcommerceTab({
             </span>
           </span>
           <span className="text-slate-500">
-            Barème e-commerce Maroc (100 points)
+            Barème e-commerce (100 points)
           </span>
         </div>
       )}
@@ -172,7 +172,7 @@ export function SeoEcommerceTab({
         <div className="lg:col-span-9">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="font-display text-base font-semibold text-slate-950">
-              Répartition par pilier e-commerce Maroc
+              Répartition par pilier e-commerce
             </h3>
             <p className="text-xs text-slate-500 tabular-nums">
               {counts.critique} critique(s) · {counts.ameliorer} à améliorer · {counts.conforme} conforme(s)
@@ -261,7 +261,7 @@ export function SeoEcommerceTab({
             type="search"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Filtrer (ex. hreflang, MAD…)"
+            placeholder="Filtrer (ex. hreflang, schema…)"
             className="h-10 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
           />
         </div>

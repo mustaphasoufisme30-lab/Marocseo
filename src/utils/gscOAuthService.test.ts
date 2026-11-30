@@ -18,9 +18,10 @@ test('getLast28DaysRange returns exact 28-day ISO date range', () => {
   assert.equal(range.startDate, '2026-10-31');
 });
 
-test('requestGscAccessToken initializes GIS tokenClient with exact webmasters.readonly scope and returns access_token', async () => {
+test('requestGscAccessToken initializes GIS tokenClient with webmasters.readonly scope, select_account prompt, and returns access_token', async () => {
   let capturedClientId = '';
   let capturedScope = '';
+  let capturedPrompt: string | undefined;
   let requestCalled = false;
 
   const mockOAuth2: GisOAuth2Namespace = {
@@ -28,8 +29,9 @@ test('requestGscAccessToken initializes GIS tokenClient with exact webmasters.re
       capturedClientId = config.client_id;
       capturedScope = config.scope;
       return {
-        requestAccessToken: () => {
+        requestAccessToken: (override) => {
           requestCalled = true;
+          capturedPrompt = override?.prompt;
           config.callback({
             access_token: 'ya29.test_access_token_123',
             expires_in: 3599,
@@ -47,6 +49,7 @@ test('requestGscAccessToken initializes GIS tokenClient with exact webmasters.re
 
   // Must trigger requestAccessToken synchronously to preserve browser user gesture
   assert.equal(requestCalled, true);
+  assert.equal(capturedPrompt, 'select_account');
 
   const result = await promise;
   assert.equal(capturedClientId, '123456-test.apps.googleusercontent.com');
@@ -57,7 +60,7 @@ test('requestGscAccessToken initializes GIS tokenClient with exact webmasters.re
   assert.equal(result.accessToken, 'ya29.test_access_token_123');
 });
 
-test('requestGscAccessToken recovers cleanly on timeout or AbortSignal so button never stalls', async () => {
+test('requestGscAccessToken recovers cleanly on timeout, AbortSignal, access_denied, and popup_closed', async () => {
   const hangingOAuth2: GisOAuth2Namespace = {
     initTokenClient: () => ({
       requestAccessToken: () => {
@@ -102,9 +105,25 @@ test('requestGscAccessToken recovers cleanly on timeout or AbortSignal so button
       }),
     /Utilisateurs test/i,
   );
+
+  const popupClosedOAuth2: GisOAuth2Namespace = {
+    initTokenClient: (config) => ({
+      requestAccessToken: () => {
+        config.error_callback?.({ type: 'popup_closed' });
+      },
+    }),
+  };
+
+  await assert.rejects(
+    () =>
+      requestGscAccessToken('123456-test.apps.googleusercontent.com', {
+        oauth2: popupClosedOAuth2,
+      }),
+    /fermée/i,
+  );
 });
 
-test('fetchGscVerifiedSites calls GET /webmasters/v3/sites with Bearer token and filters unverified sites', async () => {
+test('fetchGscVerifiedSites calls official searchconsole.googleapis.com endpoint with Bearer token and filters unverified sites', async () => {
   let capturedUrl = '';
   let capturedAuth = '';
   let capturedMethod = '';
@@ -120,9 +139,9 @@ test('fetchGscVerifiedSites calls GET /webmasters/v3/sites with Bearer token and
       status: 200,
       json: async () => ({
         siteEntry: [
-          { siteUrl: 'sc-domain:atlasartisanat.ma', permissionLevel: 'siteOwner' },
-          { siteUrl: 'https://www.boutique-tanger.ma/', permissionLevel: 'siteFullUser' },
-          { siteUrl: 'https://unverified.ma/', permissionLevel: 'siteUnverifiedUser' },
+          { siteUrl: 'sc-domain:maison-atelier.com', permissionLevel: 'siteOwner' },
+          { siteUrl: 'https://www.techstore-hub.com/', permissionLevel: 'siteFullUser' },
+          { siteUrl: 'https://unverified.com/', permissionLevel: 'siteUnverifiedUser' },
         ],
       }),
     } as Response;
@@ -131,16 +150,40 @@ test('fetchGscVerifiedSites calls GET /webmasters/v3/sites with Bearer token and
   const sites = await fetchGscVerifiedSites('ya29.token_abc', mockFetch);
 
   assert.equal(capturedUrl, GSC_SITES_ENDPOINT);
+  assert.equal(
+    capturedUrl,
+    'https://searchconsole.googleapis.com/webmasters/v3/sites',
+  );
   assert.equal(capturedMethod, 'GET');
   assert.equal(capturedAuth, 'Bearer ya29.token_abc');
   assert.equal(sites.length, 2);
-  assert.equal(sites[0].siteUrl, 'sc-domain:atlasartisanat.ma');
-  assert.equal(extractDomainFromSiteUrl(sites[0].siteUrl), 'atlasartisanat.ma');
-  assert.equal(sites[1].siteUrl, 'https://www.boutique-tanger.ma/');
-  assert.equal(extractDomainFromSiteUrl(sites[1].siteUrl), 'boutique-tanger.ma');
+  assert.equal(sites[0].siteUrl, 'https://www.techstore-hub.com/');
+  assert.equal(extractDomainFromSiteUrl(sites[0].siteUrl), 'techstore-hub.com');
+  assert.equal(sites[1].siteUrl, 'sc-domain:maison-atelier.com');
+  assert.equal(extractDomainFromSiteUrl(sites[1].siteUrl), 'maison-atelier.com');
 });
 
-test('fetchGscSearchAnalytics28d posts exact 28d query payload and aggregates KPIs + top 10 keywords', async () => {
+test('fetchGscVerifiedSites surfaces actionable French message when Search Console API is disabled (HTTP 403)', async () => {
+  const mockFetch = (async () =>
+    ({
+      ok: false,
+      status: 403,
+      json: async () => ({
+        error: {
+          code: 403,
+          message:
+            'Google Search Console API has not been used in project 123456 before or it is disabled.',
+        },
+      }),
+    }) as Response) as typeof fetch;
+
+  await assert.rejects(
+    () => fetchGscVerifiedSites('ya29.token_abc', mockFetch),
+    /Google Search Console API/i,
+  );
+});
+
+test('fetchGscSearchAnalytics28d posts exact 28d query payload to searchconsole.googleapis.com and aggregates KPIs', async () => {
   let capturedUrl = '';
   let capturedAuth = '';
   let capturedBody: Record<string, unknown> = {};
@@ -157,14 +200,14 @@ test('fetchGscSearchAnalytics28d posts exact 28d query payload and aggregates KP
       json: async () => ({
         rows: [
           {
-            keys: ['tapis berbère maroc'],
+            keys: ['tapis laine naturelle'],
             clicks: 300,
             impressions: 3000,
             ctr: 0.1,
             position: 2.0,
           },
           {
-            keys: ['pouf cuir marrakech'],
+            keys: ['lampe céramique artisanale'],
             clicks: 100,
             impressions: 2000,
             ctr: 0.05,
@@ -175,7 +218,7 @@ test('fetchGscSearchAnalytics28d posts exact 28d query payload and aggregates KP
     } as Response;
   }) as typeof fetch;
 
-  const siteUrl = 'sc-domain:atlasartisanat.ma';
+  const siteUrl = 'sc-domain:maison-atelier.com';
   const analytics = await fetchGscSearchAnalytics28d('ya29.token_xyz', siteUrl, {
     fetchImpl: mockFetch,
     now: new Date('2026-11-28T12:00:00Z'),
@@ -183,11 +226,11 @@ test('fetchGscSearchAnalytics28d posts exact 28d query payload and aggregates KP
 
   assert.equal(
     capturedUrl,
-    buildGscSearchAnalyticsUrl('sc-domain:atlasartisanat.ma'),
+    buildGscSearchAnalyticsUrl('sc-domain:maison-atelier.com'),
   );
   assert.equal(
     capturedUrl,
-    'https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aatlasartisanat.ma/searchAnalytics/query',
+    'https://searchconsole.googleapis.com/webmasters/v3/sites/sc-domain%3Amaison-atelier.com/searchAnalytics/query',
   );
   assert.equal(capturedAuth, 'Bearer ya29.token_xyz');
   assert.deepEqual(capturedBody, {
@@ -200,9 +243,8 @@ test('fetchGscSearchAnalytics28d posts exact 28d query payload and aggregates KP
   assert.equal(analytics.totalClicks, 400);
   assert.equal(analytics.totalImpressions, 5000);
   assert.equal(analytics.averageCtr, 8.0);
-  // Weighted average position: (2.0 * 3000 + 4.5 * 2000) / 5000 = 15000 / 5000 = 3.0
   assert.equal(analytics.averagePosition, 3.0);
   assert.equal(analytics.topQueries.length, 2);
-  assert.equal(analytics.topQueries[0].query, 'tapis berbère maroc');
+  assert.equal(analytics.topQueries[0].query, 'tapis laine naturelle');
   assert.equal(analytics.topQueries[0].ctr, 10);
 });

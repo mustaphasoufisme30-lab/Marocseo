@@ -29,9 +29,9 @@ function createMemoryStorage(): StorageLike {
   };
 }
 
-test('PRESET_STORES contains only 1 Moroccan test site after removing two', () => {
+test('PRESET_STORES contains 1 international test store', () => {
   assert.equal(PRESET_STORES.length, 1);
-  assert.equal(PRESET_STORES[0].domain, 'atlasartisanat.ma');
+  assert.equal(PRESET_STORES[0].domain, 'maison-atelier.com');
 });
 
 test('purgeLegacyBrowserApiStorage wipes both legacy PageSpeed key and OAuth Client ID from localStorage', () => {
@@ -81,7 +81,7 @@ test('fetchPageSpeedInsights calls same-origin /api/pagespeed without sending an
     } as Response;
   }) as typeof fetch;
 
-  const liveRes = await fetchPageSpeedInsights('https://www.atlasartisanat.ma', {
+  const liveRes = await fetchPageSpeedInsights('https://www.maison-atelier.com', {
     fetchImpl: fakeFetch,
   });
 
@@ -104,12 +104,12 @@ test('fetchPageSpeedInsights calls same-origin /api/pagespeed without sending an
 });
 
 test('fetchPageSpeedStrategy supports desktop strategy and handles 503 server key missing cleanly', async () => {
-  const url = buildPageSpeedProxyUrl('https://boutique.ma', 'desktop');
+  const url = buildPageSpeedProxyUrl('https://boutique.com', 'desktop');
   assert.ok(url.startsWith('/api/pagespeed?'));
   assert.ok(url.includes('strategy=desktop'));
   assert.equal(url.includes('key='), false);
 
-  const missingKeyRes = await fetchPageSpeedStrategy('https://boutique.ma', 'desktop', {
+  const missingKeyRes = await fetchPageSpeedStrategy('https://boutique.com', 'desktop', {
     fetchImpl: (async () =>
       ({
         ok: false,
@@ -143,7 +143,7 @@ test('fetchServerApiConfigStatus parses server status safely', async () => {
 });
 
 test('parsePageSpeedResponse falls back to originLoadingExperience when page-level CrUX is absent', () => {
-  const base = generateAuditReport('https://www.atlasartisanat.ma').pageSpeed.mobile;
+  const base = generateAuditReport('https://www.maison-atelier.com').pageSpeed.mobile;
   const parsedEmpty = parsePageSpeedResponse({}, base);
   assert.equal(parsedEmpty.performanceScore, base.performanceScore);
 

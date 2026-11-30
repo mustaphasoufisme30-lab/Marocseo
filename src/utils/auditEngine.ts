@@ -25,40 +25,40 @@ export interface PresetStore {
 
 export const PRESET_STORES: PresetStore[] = [
   {
-    url: 'https://www.atlasartisanat.ma',
-    domain: 'atlasartisanat.ma',
-    label: 'atlasartisanat.ma',
-    sector: 'Artisanat & Décoration',
+    url: 'https://www.maison-atelier.com',
+    domain: 'maison-atelier.com',
+    label: 'maison-atelier.com',
+    sector: 'Maison & Décoration',
   },
 ];
 
 export const SIMULATED_GSC_PROPERTIES: SimulatedGscProperty[] = [
   {
-    id: 'prop-atlas',
-    propertyUri: 'sc-domain:atlasartisanat.ma',
-    displayDomain: 'atlasartisanat.ma',
-    storeName: 'Atlas Artisanat Maroc',
-    accountEmail: 'seo@atlasartisanat.ma',
+    id: 'prop-maison',
+    propertyUri: 'sc-domain:maison-atelier.com',
+    displayDomain: 'maison-atelier.com',
+    storeName: 'Maison Atelier',
+    accountEmail: 'seo@maison-atelier.com',
     permissionLevel: 'Propriétaire vérifié',
-    countryFocus: 'Maroc (MA) · FR / AR',
+    countryFocus: 'International · FR / EN',
   },
   {
-    id: 'prop-electro',
-    propertyUri: 'https://www.electrocasablanca.ma/',
-    displayDomain: 'electrocasablanca.ma',
-    storeName: 'Électro Casablanca',
-    accountEmail: 'digital@electrocasablanca.ma',
+    id: 'prop-techstore',
+    propertyUri: 'https://www.techstore-hub.com/',
+    displayDomain: 'techstore-hub.com',
+    storeName: 'TechStore Hub',
+    accountEmail: 'digital@techstore-hub.com',
     permissionLevel: 'Propriétaire vérifié',
-    countryFocus: 'Maroc (MA) · FR',
+    countryFocus: 'International · Multi-devises',
   },
   {
-    id: 'prop-koutoubia',
-    propertyUri: 'sc-domain:koutoubiabeauty.ma',
-    displayDomain: 'koutoubiabeauty.ma',
-    storeName: 'Koutoubia Beauty Lab',
-    accountEmail: 'growth@koutoubiabeauty.ma',
+    id: 'prop-botanica',
+    propertyUri: 'sc-domain:botanica-skin.com',
+    displayDomain: 'botanica-skin.com',
+    storeName: 'Botanica Skin Lab',
+    accountEmail: 'growth@botanica-skin.com',
     permissionLevel: 'Accès complet',
-    countryFocus: 'Maroc (MA) & Europe · FR / AR',
+    countryFocus: 'International · FR / EN / ES',
   },
 ];
 
@@ -69,14 +69,14 @@ export function validateAndNormalizeUrl(rawInput: string): UrlValidationResult {
   if (!trimmed) {
     return {
       valid: false,
-      error: "Veuillez saisir l'URL d'une boutique en ligne (ex. atlasartisanat.ma).",
+      error: "Veuillez saisir l'URL d'une boutique en ligne (ex. maison-atelier.com).",
     };
   }
 
   if (/\s/.test(trimmed)) {
     return {
       valid: false,
-      error: "L'URL ne doit pas contenir d'espaces. Exemple valide : https://www.maboutique.ma",
+      error: "L'URL ne doit pas contenir d'espaces. Exemple valide : https://www.votre-boutique.com",
     };
   }
 
@@ -97,7 +97,7 @@ export function validateAndNormalizeUrl(rawInput: string): UrlValidationResult {
     if (!HOSTNAME_REGEX.test(hostname)) {
       return {
         valid: false,
-        error: 'Nom de domaine invalide. Veuillez entrer un domaine complet (ex. boutique.ma).',
+        error: 'Nom de domaine invalide. Veuillez entrer un domaine complet (ex. boutique.com).',
       };
     }
 
@@ -113,7 +113,7 @@ export function validateAndNormalizeUrl(rawInput: string): UrlValidationResult {
   } catch {
     return {
       valid: false,
-      error: "Format d'URL non reconnu. Exemple attendu : https://www.atlasartisanat.ma",
+      error: "Format d'URL non reconnu. Exemple attendu : https://www.maison-atelier.com",
     };
   }
 }
@@ -247,36 +247,36 @@ function buildVitals(
       numericValue: Math.round(ttfbMs),
       thresholdLabel: 'Objectif ≤ 800 ms',
       status: classifyVitalStatus('TTFB', ttfbMs),
-      description: 'Temps de réponse serveur mesuré depuis les réseaux 4G/Fibre au Maroc.',
+      description: 'Temps de réponse serveur mesuré sur réseaux mobiles 4G/5G et fibre.',
     },
   ];
 }
 
 function buildPresetReports(): Record<string, AuditReport> {
-  const atlasChecks: SeoCheckItem[] = [
+  const maisonChecks: SeoCheckItem[] = [
     {
-      id: 'schema-product-mad',
-      title: 'Données structurées Product incomplètes (devise MAD et disponibilité)',
+      id: 'schema-product-iso',
+      title: 'Données structurées Product incomplètes (devise ISO et disponibilité)',
       category: 'Données structurées',
       severity: 'critique',
       impact: 'Élevé',
-      summary: '42 fiches produits n’exposent pas le champ priceCurrency: "MAD" ni availability dans JSON-LD.',
+      summary: '42 fiches produits n’exposent pas le champ priceCurrency (ISO 4217) ni availability dans JSON-LD.',
       recommendation:
-        'Ajoutez le balisage schema.org/Offer complet avec priceCurrency="MAD", availability et shippingDetails pour le Maroc afin d’activer les résultats enrichis Google Shopping.',
+        'Ajoutez le balisage schema.org/Offer complet avec priceCurrency ("EUR", "USD"…), availability et shippingDetails afin d’activer les résultats enrichis Google Shopping.',
       affectedPages: 42,
-      snippet: '"offers": { "@type": "Offer", "priceCurrency": "MAD", "price": "1490.00", "availability": "https://schema.org/InStock" }',
+      snippet: '"offers": { "@type": "Offer", "priceCurrency": "EUR", "price": "149.00", "availability": "https://schema.org/InStock" }',
     },
     {
-      id: 'hreflang-fr-ar',
-      title: 'Balises hreflang fr-MA / ar-MA absentes sur les collections principales',
-      category: 'SEO Local Maroc',
+      id: 'hreflang-international',
+      title: 'Balises hreflang multilingues absentes sur les collections principales',
+      category: 'SEO International',
       severity: 'critique',
       impact: 'Élevé',
-      summary: 'Les pages catégories bilingues se concurrencent sur Google.co.ma faute de ciblage linguistique explicite.',
+      summary: 'Les pages catégories multilingues se concurrencent sur Google faute de ciblage linguistique explicite.',
       recommendation:
-        'Déclarez des balises <link rel="alternate" hreflang="fr-MA"> et hreflang="ar-MA" réciproques entre les collections françaises et arabes, plus x-default.',
+        'Déclarez des balises <link rel="alternate" hreflang="fr"> et hreflang="en" réciproques entre vos versions linguistiques, plus x-default.',
       affectedPages: 18,
-      snippet: '<link rel="alternate" hreflang="fr-MA" href="https://www.atlasartisanat.ma/collections/tapis-berberes" />',
+      snippet: '<link rel="alternate" hreflang="fr" href="https://www.maison-atelier.com/fr/collections/tapis" />',
     },
     {
       id: 'faceted-canonical',
@@ -297,16 +297,16 @@ function buildPresetReports(): Record<string, AuditReport> {
       impact: 'Moyen',
       summary: '68 photos haute résolution portent des noms génériques (IMG_4821.jpg) sans texte alternatif descriptif.',
       recommendation:
-        'Générez automatiquement des attributs ALT intégrant le nom du produit, la matière et la région (ex. "Tapis Beni Ouarain laine naturelle fait main Maroc").',
+        'Générez automatiquement des attributs ALT intégrant le nom du produit, la matière et la couleur (ex. "Tapis en laine naturelle tissé main beige").',
       affectedPages: 68,
     },
     {
       id: 'delivery-payment-trust',
-      title: 'Pages livraison nationale & paiement à la livraison (COD / CMI) bien indexées',
-      category: 'SEO Local Maroc',
+      title: 'Pages livraison internationale, retours & paiement sécurisé bien indexées',
+      category: 'SEO International',
       severity: 'conforme',
       impact: 'Moyen',
-      summary: 'Les pages FAQ livraison Casablanca/Rabat/Marrakech et paiement CMI sont accessibles en 1 clic.',
+      summary: 'Les pages FAQ livraison internationale, politique de retour et paiement sécurisé sont accessibles en 1 clic.',
       recommendation:
         'Conservez ce maillage depuis le pied de page et ajoutez un balisage FAQPage pour capter les requêtes longue traîne.',
       affectedPages: 4,
@@ -317,22 +317,22 @@ function buildPresetReports(): Record<string, AuditReport> {
       category: 'Architecture & Maillage',
       severity: 'conforme',
       impact: 'Faible',
-      summary: 'Aucune redirection en chaîne détectée sur le domaine canonique www.atlasartisanat.ma.',
+      summary: 'Aucune redirection en chaîne détectée sur le domaine canonique www.maison-atelier.com.',
       recommendation: 'Maintenez la soumission automatique du sitemap_products_1.xml dans Search Console.',
       affectedPages: 0,
     },
   ];
 
-  const electroChecks: SeoCheckItem[] = [
+  const techStoreChecks: SeoCheckItem[] = [
     {
       id: 'duplicate-manufacturer',
       title: 'Descriptions fabricants dupliquées sur les fiches smartphones & TV',
       category: 'Balises & Catalogue',
       severity: 'critique',
       impact: 'Élevé',
-      summary: '91 fiches reprennent mot pour mot la fiche technique constructeur déjà indexée sur 12 sites marocains.',
+      summary: '91 fiches reprennent mot pour mot la fiche technique constructeur déjà indexée sur d’autres boutiques.',
       recommendation:
-        'Rédigez un bloc éditorial unique de 150 mots par produit prioritaire : garantie Maroc, compatibilité électrique, disponibilité retrait Casablanca.',
+        'Rédigez un bloc éditorial unique de 150 mots par produit prioritaire : garantie, compatibilité et conseils d’utilisation.',
       affectedPages: 91,
     },
     {
@@ -343,18 +343,18 @@ function buildPresetReports(): Record<string, AuditReport> {
       impact: 'Élevé',
       summary: '27 anciennes références génèrent encore du trafic organique mais renvoient une erreur 404.',
       recommendation:
-        'Conservez les fiches en rupture temporaire avec le statut OutOfStock et proposez 3 modèles équivalents en stock au Maroc.',
+        'Conservez les fiches en rupture temporaire avec le statut OutOfStock et proposez 3 modèles équivalents en stock.',
       affectedPages: 27,
     },
     {
-      id: 'local-business-schema',
-      title: 'Balisage LocalBusiness manquant pour les showrooms Casablanca & Rabat',
-      category: 'SEO Local Maroc',
+      id: 'organization-schema',
+      title: 'Balisage Organization / Store incomplet sur les pages À propos et Contact',
+      category: 'SEO International',
       severity: 'ameliorer',
       impact: 'Moyen',
-      summary: 'Les pages magasins n’exposent pas les horaires ni les coordonnées géographiques structurées.',
+      summary: 'Les pages magasins n’exposent pas les horaires ni les coordonnées structurées.',
       recommendation:
-        'Ajoutez le schéma ElectronicsStore avec adresse exacte, téléphone marocain (+212) et lien Google Business Profile.',
+        'Ajoutez le schéma Store / Organization avec coordonnées complètes, devises acceptées et lien Google Business Profile.',
       affectedPages: 3,
     },
     {
@@ -363,30 +363,30 @@ function buildPresetReports(): Record<string, AuditReport> {
       category: 'Données structurées',
       severity: 'conforme',
       impact: 'Élevé',
-      summary: 'Les prix en MAD et les avis clients apparaissent correctement dans les SERP Google.co.ma.',
+      summary: 'Les prix multi-devises et les avis clients apparaissent correctement dans les résultats Google.',
       recommendation: 'Étendez le balisage aux 12 % de nouveaux accessoires ajoutés ce mois-ci.',
       affectedPages: 14,
     },
     {
       id: 'meta-titles-price',
-      title: 'Balises Title optimisées avec intention prix Maroc',
+      title: 'Balises Title optimisées pour l’intention d’achat',
       category: 'Balises & Catalogue',
       severity: 'conforme',
       impact: 'Moyen',
-      summary: 'Les titres produits incluent la marque, le modèle et la mention « Prix Maroc » sous 60 caractères.',
-      recommendation: 'Poursuivez l’A/B testing sur le CTR des catégories PC portables et climatiseurs.',
+      summary: 'Les titres produits incluent la marque, le modèle et les caractéristiques clés sous 60 caractères.',
+      recommendation: 'Poursuivez l’A/B testing sur le CTR des catégories PC portables et écrans.',
       affectedPages: 0,
     },
   ];
 
-  const koutoubiaChecks: SeoCheckItem[] = [
+  const botanicaChecks: SeoCheckItem[] = [
     {
       id: 'mobile-cls-banner',
       title: 'Décalage de mise en page (CLS) dû aux bannières promotionnelles',
       category: 'Balises & Catalogue',
       severity: 'ameliorer',
       impact: 'Élevé',
-      summary: 'Le bandeau livraison offerte dès 350 MAD repousse le H1 après chargement sur mobile.',
+      summary: 'Le bandeau livraison offerte repousse le H1 après chargement sur mobile.',
       recommendation:
         'Réservez une hauteur fixe en CSS pour la barre d’annonce et préchargez la police d’affichage principale.',
       affectedPages: 56,
@@ -397,50 +397,50 @@ function buildPresetReports(): Record<string, AuditReport> {
       category: 'Architecture & Maillage',
       severity: 'ameliorer',
       impact: 'Moyen',
-      summary: '14 articles de blog informatifs (routine huile d’argan) ne contiennent aucun lien contextuel vers le catalogue.',
+      summary: '14 articles de blog informatifs ne contiennent aucun lien contextuel vers le catalogue.',
       recommendation:
         'Insérez 2 à 3 ancres descriptives vers les fiches produits phares et les coffrets cadeaux.',
       affectedPages: 14,
     },
     {
       id: 'schema-product-ok',
-      title: 'Balisage JSON-LD Product, Offer (MAD) et BreadcrumbList conforme',
+      title: 'Balisage JSON-LD Product, Offer et BreadcrumbList conforme',
       category: 'Données structurées',
       severity: 'conforme',
       impact: 'Élevé',
       summary: '100 % des fiches cosmétiques passent le test des résultats enrichis sans avertissement bloquant.',
-      recommendation: 'Ajoutez la propriété brand et GTIN sur les nouvelles gammes certifiées ONSSA.',
+      recommendation: 'Ajoutez la propriété brand et GTIN sur les nouvelles gammes certifiées bio.',
       affectedPages: 0,
     },
     {
       id: 'hreflang-bilingual',
-      title: 'Version FR-MA / AR-MA et ciblage géographique Maroc configurés',
-      category: 'SEO Local Maroc',
+      title: 'Balises hreflang FR / EN / ES et x-default configurées',
+      category: 'SEO International',
       severity: 'conforme',
       impact: 'Élevé',
       summary: 'Les balises hreflang sont symétriques et sans erreurs de code langue.',
-      recommendation: 'Ajoutez des méta-descriptions dédiées en arabe pour les 10 best-sellers.',
+      recommendation: 'Ajoutez des méta-descriptions dédiées dans chaque langue pour les 10 best-sellers.',
       affectedPages: 0,
     },
   ];
 
   return {
-    'atlasartisanat.ma': {
-      url: 'https://www.atlasartisanat.ma',
-      domain: 'atlasartisanat.ma',
-      storeName: 'Atlas Artisanat Maroc',
+    'maison-atelier.com': {
+      url: 'https://www.maison-atelier.com',
+      domain: 'maison-atelier.com',
+      storeName: 'Maison Atelier',
       platform: 'Shopify',
-      marketSummary: 'Shopify · Marché Maroc (MAD / FR-AR)',
+      marketSummary: 'Shopify · E-commerce International',
       auditedAtIso: '2026-11-28T14:20:00Z',
       auditedAtLabel: '28 nov. 2026 à 14:20',
       seoScore: 76,
       seoPillars: [
         { id: 'catalog', label: 'Balises & Catalogue', score: 79, passed: 15, total: 19 },
-        { id: 'schema', label: 'Données structurées MAD', score: 62, passed: 5, total: 8 },
+        { id: 'schema', label: 'Données structurées Product', score: 62, passed: 5, total: 8 },
         { id: 'arch', label: 'Architecture & Maillage', score: 84, passed: 11, total: 13 },
-        { id: 'local', label: 'SEO Local Maroc', score: 74, passed: 6, total: 8 },
+        { id: 'international', label: 'SEO International', score: 74, passed: 6, total: 8 },
       ],
-      seoChecks: atlasChecks,
+      seoChecks: maisonChecks,
       pageSpeed: {
         mobile: {
           performanceScore: 64,
@@ -451,7 +451,7 @@ function buildPresetReports(): Record<string, AuditReport> {
           opportunities: [
             {
               id: 'webp-hero',
-              title: 'Convertir les visuels tapis haute résolution en WebP / AVIF',
+              title: 'Convertir les visuels produits haute résolution en WebP / AVIF',
               savingsDisplay: '-1,45 s',
               savingsMs: 1450,
               priority: 'Haute',
@@ -459,11 +459,11 @@ function buildPresetReports(): Record<string, AuditReport> {
             },
             {
               id: 'third-party-scripts',
-              title: 'Différer les scripts tiers (Pixel Meta, widget WhatsApp Business)',
+              title: 'Différer les scripts tiers (Pixel publicitaire, widget chat)',
               savingsDisplay: '-680 ms',
               savingsMs: 680,
               priority: 'Haute',
-              detail: 'Le widget de chat WhatsApp bloque le thread principal pendant le chargement 4G.',
+              detail: 'Le widget de chat bloque le thread principal pendant le chargement mobile 4G.',
             },
             {
               id: 'unused-css',
@@ -504,13 +504,13 @@ function buildPresetReports(): Record<string, AuditReport> {
               savingsDisplay: '-240 ms',
               savingsMs: 240,
               priority: 'Basse',
-              detail: 'Libère la bande passante initiale sur les connexions ADSL et Fibre Maroc.',
+              detail: 'Libère la bande passante initiale sur ordinateur.',
             },
           ],
         },
       },
       searchConsole: {
-        propertyDomain: 'sc-domain:atlasartisanat.ma',
+        propertyDomain: 'sc-domain:maison-atelier.com',
         indexedPages: 348,
         excludedPages: 94,
         clicksDeltaPct: 18.4,
@@ -519,39 +519,39 @@ function buildPresetReports(): Record<string, AuditReport> {
         positionDelta: -1.4,
         daily28d: buildDailySeries28d(101, 215, 0.041),
         topQueries28d: [
-          { query: 'tapis berbère beni ouarain prix maroc', clicks: 1240, impressions: 18900, ctr: 6.56, position: 2.8, intent: 'Transactionnelle' },
-          { query: 'pouf cuir marrakech livraison casablanca', clicks: 915, impressions: 16400, ctr: 5.58, position: 4.1, intent: 'Transactionnelle' },
-          { query: 'décoration artisanale marocaine salon', clicks: 780, impressions: 24200, ctr: 3.22, position: 6.4, intent: 'Commerciale' },
-          { query: 'atlas artisanat maroc', clicks: 690, impressions: 3200, ctr: 21.56, position: 1.2, intent: 'Marque' },
-          { query: 'lanterne laiton fès boutique en ligne', clicks: 540, impressions: 14100, ctr: 3.83, position: 5.7, intent: 'Transactionnelle' },
-          { query: 'céramique safi service table maroc', clicks: 465, impressions: 13800, ctr: 3.37, position: 7.2, intent: 'Commerciale' },
+          { query: 'tapis laine naturelle tissé main', clicks: 1240, impressions: 18900, ctr: 6.56, position: 2.8, intent: 'Transactionnelle' },
+          { query: 'lampe céramique artisanale salon', clicks: 915, impressions: 16400, ctr: 5.58, position: 4.1, intent: 'Transactionnelle' },
+          { query: 'décoration intérieure minimaliste bois', clicks: 780, impressions: 24200, ctr: 3.22, position: 6.4, intent: 'Commerciale' },
+          { query: 'maison atelier boutique', clicks: 690, impressions: 3200, ctr: 21.56, position: 1.2, intent: 'Marque' },
+          { query: 'suspension laiton design boutique en ligne', clicks: 540, impressions: 14100, ctr: 3.83, position: 5.7, intent: 'Transactionnelle' },
+          { query: 'vaisselle grès artisanal service table', clicks: 465, impressions: 13800, ctr: 3.37, position: 7.2, intent: 'Commerciale' },
         ],
         topPages28d: [
-          { path: '/collections/tapis-berberes', clicks: 1860, impressions: 34200, ctr: 5.44, position: 3.6 },
-          { path: '/produits/tapis-beni-ouarain-laine-naturelle', clicks: 1120, impressions: 17900, ctr: 6.26, position: 2.9 },
-          { path: '/collections/poufs-cuir-marrakech', clicks: 940, impressions: 19600, ctr: 4.80, position: 4.5 },
-          { path: '/collections/luminaires-laiton', clicks: 685, impressions: 18400, ctr: 3.72, position: 6.1 },
-          { path: '/pages/livraison-maroc-paiement-cmi', clicks: 410, impressions: 8200, ctr: 5.00, position: 4.8 },
+          { path: '/collections/tapis-laine', clicks: 1860, impressions: 34200, ctr: 5.44, position: 3.6 },
+          { path: '/produits/tapis-laine-naturelle-beige', clicks: 1120, impressions: 17900, ctr: 6.26, position: 2.9 },
+          { path: '/collections/luminaires-ceramique', clicks: 940, impressions: 19600, ctr: 4.80, position: 4.5 },
+          { path: '/collections/arts-de-la-table', clicks: 685, impressions: 18400, ctr: 3.72, position: 6.1 },
+          { path: '/pages/livraison-internationale-retours', clicks: 410, impressions: 8200, ctr: 5.00, position: 4.8 },
         ],
       },
     },
 
-    'electrocasablanca.ma': {
-      url: 'https://www.electrocasablanca.ma',
-      domain: 'electrocasablanca.ma',
-      storeName: 'Électro Casablanca',
+    'techstore-hub.com': {
+      url: 'https://www.techstore-hub.com',
+      domain: 'techstore-hub.com',
+      storeName: 'TechStore Hub',
       platform: 'WooCommerce',
-      marketSummary: 'WooCommerce · Marché Maroc (MAD / FR)',
+      marketSummary: 'WooCommerce · E-commerce International',
       auditedAtIso: '2026-11-28T14:20:00Z',
       auditedAtLabel: '28 nov. 2026 à 14:20',
       seoScore: 68,
       seoPillars: [
         { id: 'catalog', label: 'Balises & Catalogue', score: 61, passed: 11, total: 18 },
-        { id: 'schema', label: 'Données structurées MAD', score: 85, passed: 7, total: 8 },
+        { id: 'schema', label: 'Données structurées Product', score: 85, passed: 7, total: 8 },
         { id: 'arch', label: 'Architecture & Maillage', score: 64, passed: 8, total: 13 },
-        { id: 'local', label: 'SEO Local Maroc', score: 71, passed: 5, total: 7 },
+        { id: 'international', label: 'SEO International', score: 71, passed: 5, total: 7 },
       ],
-      seoChecks: electroChecks,
+      seoChecks: techStoreChecks,
       pageSpeed: {
         mobile: {
           performanceScore: 52,
@@ -574,7 +574,7 @@ function buildPresetReports(): Record<string, AuditReport> {
               savingsDisplay: '-820 ms',
               savingsMs: 820,
               priority: 'Haute',
-              detail: '380 Ko de JavaScript synchrone retardent l’interactivité sur smartphone Android.',
+              detail: '380 Ko de JavaScript synchrone retardent l’interactivité sur smartphone.',
             },
             {
               id: 'img-compression',
@@ -595,7 +595,7 @@ function buildPresetReports(): Record<string, AuditReport> {
           opportunities: [
             {
               id: 'ttfb-woo-d',
-              title: 'Optimiser les requêtes SQL de filtrage par marque et tranche de prix MAD',
+              title: 'Optimiser les requêtes SQL de filtrage par marque et tranche de prix',
               savingsDisplay: '-520 ms',
               savingsMs: 520,
               priority: 'Haute',
@@ -613,7 +613,7 @@ function buildPresetReports(): Record<string, AuditReport> {
         },
       },
       searchConsole: {
-        propertyDomain: 'https://www.electrocasablanca.ma/',
+        propertyDomain: 'https://www.techstore-hub.com/',
         indexedPages: 1420,
         excludedPages: 385,
         clicksDeltaPct: 9.2,
@@ -622,39 +622,39 @@ function buildPresetReports(): Record<string, AuditReport> {
         positionDelta: 0.6,
         daily28d: buildDailySeries28d(202, 540, 0.036),
         topQueries28d: [
-          { query: 'pc portable prix maroc casablanca', clicks: 2890, impressions: 64200, ctr: 4.50, position: 4.9, intent: 'Transactionnelle' },
-          { query: 'machine à laver samsung prix maroc', clicks: 2140, impressions: 51800, ctr: 4.13, position: 5.3, intent: 'Transactionnelle' },
-          { query: 'tv 4k smart 55 pouces maroc', clicks: 1760, impressions: 48900, ctr: 3.60, position: 6.1, intent: 'Commerciale' },
-          { query: 'electro casablanca', clicks: 1620, impressions: 6100, ctr: 26.56, position: 1.1, intent: 'Marque' },
-          { query: 'climatiseur inverter 12000 btu maroc', clicks: 1290, impressions: 39400, ctr: 3.27, position: 7.4, intent: 'Transactionnelle' },
-          { query: 'réfrigérateur no frost prix maroc', clicks: 980, impressions: 33200, ctr: 2.95, position: 8.2, intent: 'Commerciale' },
+          { query: 'ultrabook professionnel 16go ram', clicks: 2890, impressions: 64200, ctr: 4.50, position: 4.9, intent: 'Transactionnelle' },
+          { query: 'écran 4k usb-c 27 pouces', clicks: 2140, impressions: 51800, ctr: 4.13, position: 5.3, intent: 'Transactionnelle' },
+          { query: 'casque audio réduction bruit bluetooth', clicks: 1760, impressions: 48900, ctr: 3.60, position: 6.1, intent: 'Commerciale' },
+          { query: 'techstore hub', clicks: 1620, impressions: 6100, ctr: 26.56, position: 1.1, intent: 'Marque' },
+          { query: 'clavier mécanique sans fil ergonomique', clicks: 1290, impressions: 39400, ctr: 3.27, position: 7.4, intent: 'Transactionnelle' },
+          { query: 'ssd nvme 2to haute vitesse', clicks: 980, impressions: 33200, ctr: 2.95, position: 8.2, intent: 'Commerciale' },
         ],
         topPages28d: [
-          { path: '/categorie/pc-portables-maroc', clicks: 3920, impressions: 88400, ctr: 4.43, position: 4.7 },
-          { path: '/categorie/electromenager-lavage', clicks: 2740, impressions: 67200, ctr: 4.08, position: 5.2 },
-          { path: '/categorie/televiseurs-smart-tv', clicks: 2110, impressions: 59800, ctr: 3.53, position: 6.0 },
-          { path: '/magasins/showroom-maarif-casablanca', clicks: 1380, impressions: 18400, ctr: 7.50, position: 2.4 },
-          { path: '/promotions/soldes-high-tech', clicks: 1120, impressions: 34500, ctr: 3.25, position: 6.9 },
+          { path: '/categorie/pc-portables', clicks: 3920, impressions: 88400, ctr: 4.43, position: 4.7 },
+          { path: '/categorie/moniteurs-4k', clicks: 2740, impressions: 67200, ctr: 4.08, position: 5.2 },
+          { path: '/categorie/audio-sans-fil', clicks: 2110, impressions: 59800, ctr: 3.53, position: 6.0 },
+          { path: '/categorie/peripheriques-bureautique', clicks: 1380, impressions: 18400, ctr: 7.50, position: 2.4 },
+          { path: '/promotions/offres-high-tech', clicks: 1120, impressions: 34500, ctr: 3.25, position: 6.9 },
         ],
       },
     },
 
-    'koutoubiabeauty.ma': {
-      url: 'https://www.koutoubiabeauty.ma',
-      domain: 'koutoubiabeauty.ma',
-      storeName: 'Koutoubia Beauty Lab',
-      platform: 'YouCan',
-      marketSummary: 'YouCan · Marché Maroc (MAD / FR-AR)',
+    'botanica-skin.com': {
+      url: 'https://www.botanica-skin.com',
+      domain: 'botanica-skin.com',
+      storeName: 'Botanica Skin Lab',
+      platform: 'Shopify',
+      marketSummary: 'Shopify · E-commerce International',
       auditedAtIso: '2026-11-28T14:20:00Z',
       auditedAtLabel: '28 nov. 2026 à 14:20',
       seoScore: 87,
       seoPillars: [
         { id: 'catalog', label: 'Balises & Catalogue', score: 86, passed: 16, total: 19 },
-        { id: 'schema', label: 'Données structurées MAD', score: 94, passed: 8, total: 8 },
+        { id: 'schema', label: 'Données structurées Product', score: 94, passed: 8, total: 8 },
         { id: 'arch', label: 'Architecture & Maillage', score: 80, passed: 10, total: 13 },
-        { id: 'local', label: 'SEO Local Maroc', score: 90, passed: 7, total: 8 },
+        { id: 'international', label: 'SEO International', score: 90, passed: 7, total: 8 },
       ],
-      seoChecks: koutoubiaChecks,
+      seoChecks: botanicaChecks,
       pageSpeed: {
         mobile: {
           performanceScore: 81,
@@ -672,12 +672,12 @@ function buildPresetReports(): Record<string, AuditReport> {
               detail: 'Un rendu différé de la barre d’annonce provoque un léger saut vertical sur mobile.',
             },
             {
-              id: 'tiktok-pixel',
-              title: 'Différer le chargement du pixel TikTok & Snapchat après le premier rendu',
+              id: 'social-pixel',
+              title: 'Différer le chargement des pixels sociaux après le premier rendu',
               savingsDisplay: '-390 ms',
               savingsMs: 390,
               priority: 'Moyenne',
-              detail: 'Libère le thread principal lors de l’ouverture des fiches sérums et huiles.',
+              detail: 'Libère le thread principal lors de l’ouverture des fiches soins.',
             },
           ],
         },
@@ -689,7 +689,7 @@ function buildPresetReports(): Record<string, AuditReport> {
           vitals: buildVitals(1.2, 72, 0.03, 0.9, 320),
           opportunities: [
             {
-              id: 'preload-hero-k',
+              id: 'preload-hero-b',
               title: 'Ajouter fetchpriority="high" sur le visuel principal de la page d’accueil',
               savingsDisplay: '-140 ms',
               savingsMs: 140,
@@ -700,7 +700,7 @@ function buildPresetReports(): Record<string, AuditReport> {
         },
       },
       searchConsole: {
-        propertyDomain: 'sc-domain:koutoubiabeauty.ma',
+        propertyDomain: 'sc-domain:botanica-skin.com',
         indexedPages: 214,
         excludedPages: 28,
         clicksDeltaPct: 31.6,
@@ -709,16 +709,16 @@ function buildPresetReports(): Record<string, AuditReport> {
         positionDelta: -2.1,
         daily28d: buildDailySeries28d(303, 310, 0.052),
         topQueries28d: [
-          { query: "huile d'argan bio certifiée prix maroc", clicks: 1680, impressions: 22400, ctr: 7.50, position: 2.1, intent: 'Transactionnelle' },
-          { query: 'sérum figue de barbarie maroc', clicks: 1310, impressions: 19800, ctr: 6.62, position: 2.7, intent: 'Transactionnelle' },
-          { query: 'savon noir beldi eucalyptus naturel', clicks: 980, impressions: 17500, ctr: 5.60, position: 3.4, intent: 'Commerciale' },
-          { query: 'koutoubia beauty', clicks: 890, impressions: 3100, ctr: 28.71, position: 1.0, intent: 'Marque' },
-          { query: 'coffret hammam marocain cadeau rabat', clicks: 640, impressions: 13600, ctr: 4.71, position: 4.2, intent: 'Transactionnelle' },
+          { query: 'sérum visage vitamine c bio', clicks: 1680, impressions: 22400, ctr: 7.50, position: 2.1, intent: 'Transactionnelle' },
+          { query: 'huile végétale pressée à froid certifiée', clicks: 1310, impressions: 19800, ctr: 6.62, position: 2.7, intent: 'Transactionnelle' },
+          { query: 'crème hydratante naturelle peaux sensibles', clicks: 980, impressions: 17500, ctr: 5.60, position: 3.4, intent: 'Commerciale' },
+          { query: 'botanica skin lab', clicks: 890, impressions: 3100, ctr: 28.71, position: 1.0, intent: 'Marque' },
+          { query: 'coffret soin visage cadeau naturel', clicks: 640, impressions: 13600, ctr: 4.71, position: 4.2, intent: 'Transactionnelle' },
         ],
         topPages28d: [
-          { path: '/produits/huile-argan-bio-premiere-pression', clicks: 2140, impressions: 29100, ctr: 7.35, position: 2.2 },
-          { path: '/produits/serum-pepins-figue-de-barbarie', clicks: 1560, impressions: 24300, ctr: 6.42, position: 2.8 },
-          { path: '/collections/rituel-hammam-marocain', clicks: 1180, impressions: 21900, ctr: 5.39, position: 3.6 },
+          { path: '/produits/serum-vitamine-c-bio', clicks: 2140, impressions: 29100, ctr: 7.35, position: 2.2 },
+          { path: '/produits/huile-vegetale-botanique', clicks: 1560, impressions: 24300, ctr: 6.42, position: 2.8 },
+          { path: '/collections/soins-visage-naturels', clicks: 1180, impressions: 21900, ctr: 5.39, position: 3.6 },
           { path: '/collections/coffrets-cadeaux-bio', clicks: 790, impressions: 16200, ctr: 4.88, position: 4.1 },
         ],
       },
@@ -730,7 +730,7 @@ const PRESET_REPORT_MAP = buildPresetReports();
 
 export function generateAuditReport(normalizedUrl: string): AuditReport {
   const validation = validateAndNormalizeUrl(normalizedUrl);
-  const domain = validation.domain ?? 'boutique.ma';
+  const domain = validation.domain ?? 'boutique.com';
   const cleanUrl = validation.normalizedUrl ?? `https://${domain}`;
 
   if (PRESET_REPORT_MAP[domain]) {
@@ -749,8 +749,8 @@ export function generateAuditReport(normalizedUrl: string): AuditReport {
   const pCatalog = Math.round(58 + rand() * 34);
   const pSchema = Math.round(48 + rand() * 44);
   const pArch = Math.round(60 + rand() * 32);
-  const pLocal = Math.round(52 + rand() * 40);
-  const seoScore = Math.round((pCatalog + pSchema + pArch + pLocal) / 4);
+  const pInternational = Math.round(52 + rand() * 40);
+  const seoScore = Math.round((pCatalog + pSchema + pArch + pInternational) / 4);
 
   const mobilePerf = Math.round(48 + rand() * 38);
   const desktopPerf = Math.min(98, mobilePerf + Math.round(14 + rand() * 14));
@@ -774,25 +774,25 @@ export function generateAuditReport(normalizedUrl: string): AuditReport {
   const customChecks: SeoCheckItem[] = [
     {
       id: `${domain}-schema`,
-      title: 'Données structurées Product et devise MAD à compléter',
+      title: 'Données structurées Product et devise ISO 4217 à compléter',
       category: 'Données structurées',
       severity: pSchema < 70 ? 'critique' : 'ameliorer',
       impact: 'Élevé',
-      summary: `${affectedSchema} fiches produits sur ${domain} manquent de propriétés Offer (priceCurrency: "MAD") ou d’avis structurés.`,
+      summary: `${affectedSchema} fiches produits sur ${domain} manquent de propriétés Offer (priceCurrency, availability) ou d’avis structurés.`,
       recommendation:
-        'Ajoutez un bloc JSON-LD Product complet incluant la devise MAD, le stock temps réel et les délais de livraison au Maroc.',
+        'Ajoutez un bloc JSON-LD Product complet incluant la devise au format ISO 4217 (EUR, USD, GBP…), le stock temps réel et les délais de livraison.',
       affectedPages: affectedSchema,
-      snippet: '"offers": { "@type": "Offer", "priceCurrency": "MAD", "availability": "https://schema.org/InStock" }',
+      snippet: '"offers": { "@type": "Offer", "priceCurrency": "EUR", "availability": "https://schema.org/InStock" }',
     },
     {
       id: `${domain}-hreflang`,
-      title: 'Ciblage linguistique Maroc (fr-MA / ar-MA) non déclaré',
-      category: 'SEO Local Maroc',
-      severity: pLocal < 72 ? 'critique' : 'ameliorer',
+      title: 'Ciblage linguistique international (hreflang) non déclaré',
+      category: 'SEO International',
+      severity: pInternational < 72 ? 'critique' : 'ameliorer',
       impact: 'Élevé',
-      summary: `Le domaine ${domain} ne spécifie pas explicitement les variantes régionales pour Google.co.ma.`,
+      summary: `Le domaine ${domain} ne spécifie pas explicitement les variantes linguistiques et x-default pour Google.`,
       recommendation:
-        'Déclarez les balises hreflang fr-MA (et ar-MA si applicable) et enrichissez les pages livraison Casablanca, Rabat, Tanger et Marrakech.',
+        'Déclarez les balises hreflang correspondant à vos marchés cibles ainsi qu’une balise x-default dans le <head> HTML.',
       affectedPages: Math.round(8 + rand() * 18),
     },
     {
@@ -814,7 +814,7 @@ export function generateAuditReport(normalizedUrl: string): AuditReport {
       impact: 'Moyen',
       summary: `${affectedAlt} images produits utilisent des noms de fichiers par défaut sans mots-clés descriptifs.`,
       recommendation:
-        'Nommez les visuels produits selon le modèle « produit-marque-maroc.webp » et renseignez l’attribut ALT.',
+        'Nommez les visuels produits selon le modèle « produit-marque-couleur.webp » et renseignez l’attribut ALT.',
       affectedPages: affectedAlt,
     },
     {
@@ -835,7 +835,7 @@ export function generateAuditReport(normalizedUrl: string): AuditReport {
 
   const customQueries: GscQueryRow[] = [
     {
-      query: `${slugBase} maroc`,
+      query: `${slugBase} boutique officielle`,
       clicks: Math.round(baseClicks * 3.8),
       impressions: Math.round(baseClicks * 24),
       ctr: 15.83,
@@ -843,7 +843,7 @@ export function generateAuditReport(normalizedUrl: string): AuditReport {
       intent: 'Marque',
     },
     {
-      query: `acheter ${slugBase} prix maroc`,
+      query: `acheter ${slugBase} en ligne`,
       clicks: Math.round(baseClicks * 3.1),
       impressions: Math.round(baseClicks * 68),
       ctr: 4.56,
@@ -851,7 +851,7 @@ export function generateAuditReport(normalizedUrl: string): AuditReport {
       intent: 'Transactionnelle',
     },
     {
-      query: `boutique ${slugBase} livraison casablanca`,
+      query: `${slugBase} livraison express`,
       clicks: Math.round(baseClicks * 2.4),
       impressions: Math.round(baseClicks * 59),
       ctr: 4.07,
@@ -859,7 +859,7 @@ export function generateAuditReport(normalizedUrl: string): AuditReport {
       intent: 'Transactionnelle',
     },
     {
-      query: `meilleur ${slugBase} en ligne maroc`,
+      query: `meilleur ${slugBase} avis clients`,
       clicks: Math.round(baseClicks * 1.9),
       impressions: Math.round(baseClicks * 57),
       ctr: 3.33,
@@ -867,7 +867,7 @@ export function generateAuditReport(normalizedUrl: string): AuditReport {
       intent: 'Commerciale',
     },
     {
-      query: `${slugBase} paiement à la livraison maroc`,
+      query: `${slugBase} promo collection`,
       clicks: Math.round(baseClicks * 1.4),
       impressions: Math.round(baseClicks * 38),
       ctr: 3.68,
@@ -892,14 +892,14 @@ export function generateAuditReport(normalizedUrl: string): AuditReport {
       position: 4.6,
     },
     {
-      path: '/collections/nouveautes-maroc',
+      path: '/collections/nouveautes',
       clicks: Math.round(baseClicks * 2.1),
       impressions: Math.round(baseClicks * 56),
       ctr: 3.75,
       position: 5.4,
     },
     {
-      path: '/pages/livraison-et-paiement-maroc',
+      path: '/pages/livraison-et-retours',
       clicks: Math.round(baseClicks * 1.1),
       impressions: Math.round(baseClicks * 26),
       ctr: 4.23,
@@ -920,11 +920,11 @@ export function generateAuditReport(normalizedUrl: string): AuditReport {
         savingsDisplay: '-1,25 s',
         savingsMs: 1250,
         priority: 'Haute',
-        detail: `Compressez les visuels du catalogue ${storeName} pour les connexions 4G Maroc.`,
+        detail: `Compressez les visuels du catalogue ${storeName} pour les connexions mobiles 4G/5G.`,
       },
       {
         id: 'opt-scripts',
-        title: 'Différer les scripts tiers (chat WhatsApp, pixels publicitaires)',
+        title: 'Différer les scripts tiers (chat client, pixels publicitaires)',
         savingsDisplay: '-610 ms',
         savingsMs: 610,
         priority: 'Haute',
@@ -932,11 +932,11 @@ export function generateAuditReport(normalizedUrl: string): AuditReport {
       },
       {
         id: 'opt-cache',
-        title: 'Activer la mise en cache navigateur et CDN edge Afrique du Nord / Europe',
+        title: 'Activer la mise en cache navigateur et un CDN mondial edge',
         savingsDisplay: '-340 ms',
         savingsMs: 340,
         priority: 'Moyenne',
-        detail: 'Améliore le TTFB pour les visiteurs depuis Casablanca, Rabat et Tanger.',
+        detail: 'Améliore le TTFB pour l’ensemble de vos visiteurs internationaux.',
       },
     ],
   };
@@ -972,15 +972,15 @@ export function generateAuditReport(normalizedUrl: string): AuditReport {
     domain,
     storeName,
     platform,
-    marketSummary: `${platform} · Marché Maroc (MAD / FR-AR)`,
+    marketSummary: `${platform} · E-commerce International`,
     auditedAtIso: '2026-11-28T14:20:00Z',
     auditedAtLabel: '28 nov. 2026 à 14:20',
     seoScore,
     seoPillars: [
       { id: 'catalog', label: 'Balises & Catalogue', score: pCatalog, passed: Math.round((pCatalog / 100) * 18), total: 18 },
-      { id: 'schema', label: 'Données structurées MAD', score: pSchema, passed: Math.round((pSchema / 100) * 8), total: 8 },
+      { id: 'schema', label: 'Données structurées Product', score: pSchema, passed: Math.round((pSchema / 100) * 8), total: 8 },
       { id: 'arch', label: 'Architecture & Maillage', score: pArch, passed: Math.round((pArch / 100) * 13), total: 13 },
-      { id: 'local', label: 'SEO Local Maroc', score: pLocal, passed: Math.round((pLocal / 100) * 8), total: 8 },
+      { id: 'international', label: 'SEO International', score: pInternational, passed: Math.round((pInternational / 100) * 8), total: 8 },
     ],
     seoChecks: customChecks,
     pageSpeed: {
@@ -1039,7 +1039,6 @@ export function getSearchConsoleSnapshot(
   if (period === '7d') {
     dailySeries = data.daily28d.slice(-7);
   } else if (period === '90d') {
-    // Aggregate into 12 weekly points spanning 3 months
     dailySeries = Array.from({ length: 12 }, (_, idx) => {
       const sample = data.daily28d[(idx * 2) % data.daily28d.length];
       const trend = 0.84 + (idx / 11) * 0.24;
@@ -1130,14 +1129,14 @@ export function buildPdfReportModel(
       : 'Google Search Console : mode démonstration (non connecté)';
 
   return {
-    fileName: `rapport-marocseo-${safeSlug}.pdf`,
+    fileName: `rapport-seo-${safeSlug}.pdf`,
     title: `Rapport d'audit SEO — ${report.domain}`,
     subtitle: `${report.storeName} · ${report.marketSummary}`,
     generatedDate: report.auditedAtLabel,
     gscStatusLine,
     overallMetrics: [
       { label: 'Score SEO E-commerce', value: `${report.seoScore} / 100` },
-      { label: 'PageSpeed Mobile (4G Maroc)', value: `${report.pageSpeed.mobile.performanceScore} / 100` },
+      { label: 'PageSpeed Mobile (4G)', value: `${report.pageSpeed.mobile.performanceScore} / 100` },
       { label: 'PageSpeed Desktop', value: `${report.pageSpeed.desktop.performanceScore} / 100` },
       { label: 'Clics organiques (28 j)', value: totalClicks.toLocaleString('fr-FR') },
       { label: 'Impressions (28 j)', value: totalImpressions.toLocaleString('fr-FR') },

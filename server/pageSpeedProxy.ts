@@ -48,11 +48,23 @@ export function resetPageSpeedRateLimitStore(): void {
   rateLimitStore.clear();
 }
 
+function stripSurroundingQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 export function getServerConfigStatus(
   env: Record<string, string | undefined> = process.env,
 ): ServerConfigStatus {
-  const pageSpeedKey = (env.PAGESPEED_API_KEY ?? '').trim();
-  const gscClientId = (env.GOOGLE_OAUTH_CLIENT_ID ?? '').trim();
+  const pageSpeedKey = stripSurroundingQuotes(env.PAGESPEED_API_KEY ?? '');
+  const gscClientId = stripSurroundingQuotes(env.GOOGLE_OAUTH_CLIENT_ID ?? '');
 
   return {
     pageSpeedServerConfigured: pageSpeedKey.length > 0,
@@ -187,7 +199,7 @@ export async function proxyPageSpeedRequest(
   options: ProxyPageSpeedOptions,
 ): Promise<PageSpeedProxyResult> {
   const env = options.env ?? process.env;
-  const apiKey = (env.PAGESPEED_API_KEY ?? '').trim();
+  const apiKey = stripSurroundingQuotes(env.PAGESPEED_API_KEY ?? '');
 
   if (!apiKey) {
     return {
