@@ -5,6 +5,9 @@
 /** Lien de paiement Payhip */
 export const PAYHIP_CHECKOUT_URL = 'https://payhip.com/b/iaFEd';
 
+/** Clés de licence locales autorisées hors API Payhip */
+export const LOCAL_LICENSE_KEYS = ['HIBA-2026'] as const;
+
 export const LICENSE_STORAGE_KEYS = {
   licenceValide: 'licence_valide',
   licenceKey: 'licence_key',
@@ -132,9 +135,15 @@ export function saveActivatedProLicense(
   };
 }
 
+export function isLocalLicenseKey(rawKey: string): boolean {
+  const cleanedKey = normalizeLicenseKeyInput(rawKey);
+  return (LOCAL_LICENSE_KEYS as readonly string[]).includes(cleanedKey);
+}
+
 /**
- * Verifies a user-submitted Payhip license key strictly via POST /api/verify-license.
- * No local hardcoded key check and no local length check — Payhip API v2 is the sole source of truth.
+ * Verifies a user-submitted license key:
+ * - Accepts configured local keys (e.g. "HIBA-2026") directly without network calls
+ * - Verifies all other keys via POST /api/verify-license (Payhip API v2)
  */
 export async function verifyPayhipLicenseKey(
   rawKey: string,
@@ -148,6 +157,14 @@ export async function verifyPayhipLicenseKey(
       valid: false,
       errorTitle: 'Clé invalide',
       error: 'Clé invalide, vérifie ta clé ou contacte le support',
+    };
+  }
+
+  if (isLocalLicenseKey(cleanedKey)) {
+    return {
+      valid: true,
+      licenseKey: cleanedKey,
+      data: { license_key: cleanedKey, source: 'local' },
     };
   }
 

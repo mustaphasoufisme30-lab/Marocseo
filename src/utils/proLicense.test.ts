@@ -51,7 +51,23 @@ test('saveActivatedProLicense persists licence_valide="oui" and licence_key acro
   assert.equal(canRunAudit(reloaded), true);
 });
 
-test('verifyPayhipLicenseKey sends POST /api/verify-license with no hardcoded bypass and handles valid/invalid/network responses', async () => {
+test('local key HIBA-2026 activates Pro locally without calling Payhip API', async () => {
+  let fetchCalled = false;
+  const unexpectedFetch = (async () => {
+    fetchCalled = true;
+    throw new Error('Should not call network for local key');
+  }) as unknown as typeof fetch;
+
+  const res = await verifyPayhipLicenseKey('  hiba-2026  ', {
+    fetchImpl: unexpectedFetch,
+  });
+
+  assert.equal(fetchCalled, false);
+  assert.equal(res.valid, true);
+  assert.equal(res.licenseKey, 'HIBA-2026');
+});
+
+test('verifyPayhipLicenseKey sends POST /api/verify-license for Payhip keys and handles valid/invalid/network responses', async () => {
   let capturedUrl = '';
   let capturedMethod = '';
   let capturedBody = '';
@@ -93,8 +109,7 @@ test('verifyPayhipLicenseKey sends POST /api/verify-license with no hardcoded by
       }),
     }) as Response) as typeof fetch;
 
-  // Even previously-used test key must go through Payhip API (no hardcoded bypass)
-  const failRes = await verifyPayhipLicenseKey('HIBA-2026', {
+  const failRes = await verifyPayhipLicenseKey('UNKNOWN-KEY-999', {
     fetchImpl: mockFailFetch,
   });
   assert.equal(failRes.valid, false);
