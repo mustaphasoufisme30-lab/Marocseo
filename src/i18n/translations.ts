@@ -105,6 +105,7 @@ export const translations = {
         'Analysez vos balises produit, votre ciblage multilingue FR/AR, la vitesse Mobile 4G et vos performances Google Search Console en un seul tableau de bord.',
       inputLabel: 'URL de la boutique en ligne à auditer',
       inputPlaceholder: 'https://www.votre-boutique.com',
+      clearUrlAria: 'Effacer et remplacer le domaine',
       submitButton: "Lancer l'audit",
       auditingButton: 'Analyse en cours…',
       proLockedHint:
@@ -123,6 +124,9 @@ export const translations = {
     },
     results: {
       auditedOn: 'Audité le',
+      changeDomain: 'Changer de domaine',
+      refreshAudit: 'Actualiser',
+      refreshingAudit: 'Actualisation…',
       downloadPdf: 'Télécharger le rapport PDF',
       pdfDownloaded: (fileName: string) => `Rapport téléchargé : ${fileName}`,
       pdfError: 'Impossible de générer le rapport PDF.',
@@ -152,6 +156,43 @@ export const translations = {
       retryHtmlBlocked: 'Accès HTML toujours bloqué par le site cible.',
       psiUpdated: (strategy: DeviceStrategy, score: number) =>
         `PageSpeed Insights (${strategy}) mis à jour : ${score}/100.`,
+    },
+    proposedFixes: {
+      eyebrow: 'Assistant de correction prêt à copier',
+      heading: 'Corrections proposées',
+      subtitle: (count: number, domain: string) =>
+        `${count} correction${count > 1 ? 's' : ''} textuelle${count > 1 ? 's' : ''} prête${count > 1 ? 's' : ''} à appliquer sur ${domain}.`,
+      noProblems: 'Aucun problème critique ou à améliorer détecté sur cet audit.',
+      problemLabel: 'Problème :',
+      correctionCardTitle: 'Correction proposée',
+      correctionLabel: 'Correction :',
+      copyButton: 'Copier la correction',
+      copiedButton: 'Copié !',
+      downloadReportButton: 'Télécharger le rapport',
+      reportDownloaded: (fileName: string) => `Rapport téléchargé : ${fileName}`,
+      actionPlanTitle: "Plan d'action",
+      actionPlanSubtitle:
+        'Suivez ces 3 étapes simples pour appliquer vos optimisations SEO.',
+      stepLabel: (n: number) => `Étape ${n}`,
+      actionPlanSteps: [
+        {
+          title: 'Copie les nouveaux titres',
+          detail:
+            'Utilise le bouton « Copier la correction » sur chaque titre optimisé (60 caractères max).',
+        },
+        {
+          title: 'Copie les nouvelles descriptions',
+          detail:
+            'Récupère les meta descriptions (155 caractères max), balises ALT et extraits proposés.',
+        },
+        {
+          title: 'Applique les corrections sur ton site toi-même',
+          detail:
+            'Colle ces améliorations dans ton CMS (Shopify, WooCommerce, PrestaShop…) puis actualise l’audit.',
+        },
+      ],
+      disclaimer:
+        "L'application ne modifie pas ton site. C'est toi qui appliques les corrections.",
     },
     scoreRing: {
       optimal: 'Optimal',
@@ -488,6 +529,7 @@ export const translations = {
         'حلّل وسوم المنتجات، والاستهداف متعدد اللغات FR/AR، وسرعة الهاتف 4G، وأداء Google Search Console في لوحة تحكم واحدة.',
       inputLabel: 'رابط المتجر الإلكتروني المراد فحصه',
       inputPlaceholder: 'https://www.your-store.com',
+      clearUrlAria: 'مسح واستبدال النطاق',
       submitButton: 'بدء الفحص',
       auditingButton: 'جارٍ التحليل…',
       proLockedHint:
@@ -506,6 +548,9 @@ export const translations = {
     },
     results: {
       auditedOn: 'تاريخ الفحص',
+      changeDomain: 'تغيير النطاق',
+      refreshAudit: 'تحديث الفحص',
+      refreshingAudit: 'جارٍ التحديث…',
       downloadPdf: 'تحميل تقرير PDF',
       pdfDownloaded: (fileName: string) => `تم تحميل التقرير: ${fileName}`,
       pdfError: 'تعذر إنشاء تقرير PDF.',
@@ -535,6 +580,39 @@ export const translations = {
       retryHtmlBlocked: 'لا يزال الوصول إلى HTML محظوراً من الموقع المستهدف.',
       psiUpdated: (strategy: DeviceStrategy, score: number) =>
         `تم تحديث PageSpeed Insights (${strategy}): ${score}/100.`,
+    },
+    proposedFixes: {
+      eyebrow: 'مساعد التصحيحات الجاهزة للنسخ',
+      heading: 'التصحيحات المقترحة',
+      subtitle: (count: number, domain: string) =>
+        `${count} تصحيح جاهز للتطبيق على ${domain}.`,
+      noProblems: 'لم يتم رصد أي مشاكل حرجة أو للتحسين في هذا الفحص.',
+      problemLabel: 'المشكلة:',
+      correctionCardTitle: 'التصحيح المقترح',
+      correctionLabel: 'التصحيح:',
+      copyButton: 'نسخ التصحيح',
+      copiedButton: 'تم النسخ!',
+      downloadReportButton: 'تحميل التقرير',
+      reportDownloaded: (fileName: string) => `تم تحميل التقرير: ${fileName}`,
+      actionPlanTitle: 'خطة العمل',
+      actionPlanSubtitle: 'اتبع هذه الخطوات الثلاث لتطبيق تحسينات SEO على موقعك.',
+      stepLabel: (n: number) => `الخطوة ${n}`,
+      actionPlanSteps: [
+        {
+          title: 'انسخ العناوين الجديدة',
+          detail: 'استخدم زر « نسخ التصحيح » لنسخ كل عنوان محسّن (60 حرفاً كحد أقصى).',
+        },
+        {
+          title: 'انسخ الأوصاف التعريفية الجديدة',
+          detail: 'انسخ أوصاف Meta (155 حرفاً كحد أقصى) ونصوص ALT والأكواد المقترحة.',
+        },
+        {
+          title: 'طبّق التصحيحات على موقعك بنفسك',
+          detail:
+            'ألصق التحسينات في لوحة تحكم متجرك (Shopify أو WooCommerce…) ثم حدّث الفحص.',
+        },
+      ],
+      disclaimer: 'التطبيق لا يعدّل موقعك تلقائياً. أنت من يطبّق التصحيحات بنفسك.',
     },
     scoreRing: {
       optimal: 'ممتاز',

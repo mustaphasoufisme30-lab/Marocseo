@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, Crown, Globe, Loader2, Lock } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Crown, Globe, Loader2, Lock, X } from 'lucide-react';
 import { type FormEvent, type RefObject, useEffect, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { PRESET_STORES } from '../utils/auditEngine';
@@ -111,8 +111,23 @@ export function AuditSearchSection({
                       ? 'pro-audit-lock-hint'
                       : undefined
                 }
-                className="h-12 w-full rounded-xl bg-transparent pl-11 pr-4 text-left font-mono text-sm text-slate-950 placeholder:font-sans placeholder:text-slate-400 focus:outline-none sm:h-[50px] sm:text-[15px]"
+                className="h-12 w-full rounded-xl bg-transparent pl-11 pr-10 text-left font-mono text-sm text-slate-950 placeholder:font-sans placeholder:text-slate-400 focus:outline-none sm:h-[50px] sm:text-[15px]"
               />
+              {inputUrl.trim().length > 0 && !isAuditing && (
+                <button
+                  type="button"
+                  data-testid="clear-domain-input-btn"
+                  aria-label={t.hero.clearUrlAria}
+                  title={t.hero.clearUrlAria}
+                  onClick={() => {
+                    onInputChange('');
+                    inputRef.current?.focus();
+                  }}
+                  className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-600"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
             </div>
 
             <button

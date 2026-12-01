@@ -2,7 +2,9 @@ import {
   Check,
   FileDown,
   Gauge,
+  Globe,
   LineChart,
+  RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
 import { type FormEvent, type MouseEvent, useEffect, useRef, useState } from 'react';
@@ -12,6 +14,7 @@ import { Header } from './components/Header';
 import { LegalPage } from './components/LegalPage';
 import { PageSpeedTab } from './components/PageSpeedTab';
 import { PaywallModal } from './components/PaywallModal';
+import { ProposedFixesSection } from './components/ProposedFixesSection';
 import { SearchConsoleTab } from './components/SearchConsoleTab';
 import { SeoEcommerceTab } from './components/SeoEcommerceTab';
 import { useLanguage } from './i18n/LanguageContext';
@@ -831,6 +834,23 @@ export default function App() {
     );
   };
 
+  const handleChangeDomain = () => {
+    setInputUrl('');
+    setUrlError(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 60);
+  };
+
+  const handleRefreshCurrentAudit = () => {
+    if (!canRunAudit(proState)) {
+      handleOpenPaywall('pro_required');
+      return;
+    }
+    void runAuditForUrl(report.url);
+  };
+
   const handleDownloadPdf = () => {
     const fileName = downloadAuditPdfReport(report, null, gscLiveAnalytics);
     setPdfNotice(t.results.pdfDownloaded(fileName));
@@ -976,15 +996,49 @@ export default function App() {
             </div>
 
             <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
-              <button
-                type="button"
-                onClick={handleDownloadPdf}
-                disabled={isAuditing}
-                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-slate-800 active:scale-[0.99] disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
-              >
-                <FileDown className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{t.results.downloadPdf}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="change-domain-btn"
+                  onClick={handleChangeDomain}
+                  disabled={isAuditing}
+                  className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                >
+                  <Globe className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                  <span>{t.results.changeDomain}</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="refresh-audit-btn"
+                  onClick={handleRefreshCurrentAudit}
+                  disabled={!proState.isPro || isAuditing}
+                  title={!proState.isPro ? t.hero.proLockedHint : undefined}
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold shadow-2xs transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${
+                    !proState.isPro
+                      ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 shadow-none'
+                      : 'cursor-pointer border-emerald-200 bg-emerald-50/80 text-emerald-900 hover:bg-emerald-100/80 disabled:cursor-wait disabled:opacity-60'
+                  }`}
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 shrink-0 ${isAuditing ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {isAuditing ? t.results.refreshingAudit : t.results.refreshAudit}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadPdf}
+                  disabled={isAuditing}
+                  className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-slate-800 active:scale-[0.99] disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                >
+                  <FileDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t.results.downloadPdf}</span>
+                </button>
+              </div>
               {pdfNotice && (
                 <p
                   role="status"
@@ -1120,6 +1174,13 @@ export default function App() {
                 </div>
               )}
             </div>
+            {/* Proposed Fixes & Action Plan display layer (after audit results) */}
+            {!isAuditing && (
+              <ProposedFixesSection
+                report={report}
+                gscLiveAnalytics={gscLiveAnalytics}
+              />
+            )}
           </div>
         </section>
           </>
