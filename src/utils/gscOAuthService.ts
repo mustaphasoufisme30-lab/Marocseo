@@ -843,6 +843,7 @@ export async function fetchGscOAuthUrl(
 export async function fetchGscSitesFromServer(options?: {
   accessToken?: string | null;
   fetchImpl?: typeof fetch;
+  forceRefresh?: boolean;
 }): Promise<GscVerifiedSite[]> {
   const fetcher =
     options?.fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
@@ -855,7 +856,11 @@ export async function fetchGscSitesFromServer(options?: {
     headers.Authorization = `Bearer ${options.accessToken}`;
   }
 
-  const res = await fetcher('/api/gsc/sites', {
+  const endpoint = options?.forceRefresh
+    ? `/api/gsc/sites?_ts=${Date.now()}`
+    : '/api/gsc/sites';
+
+  const res = await fetcher(endpoint, {
     method: 'GET',
     credentials: 'include',
     cache: 'no-store',

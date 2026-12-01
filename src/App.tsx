@@ -42,8 +42,11 @@ import {
   initiateGoogleSearchConsoleAuth,
 } from './utils/googleApiServices';
 import {
+  addCustomGscSiteToList,
+  reconcileRefreshedGscSites,
+} from './utils/gscDomainManager';
+import {
   disconnectGscServerSession,
-  extractDomainFromSiteUrl,
   fetchGscAnalyticsFromServer,
   fetchGscOAuthUrl,
   fetchGscServerSession,
@@ -120,6 +123,12 @@ export default function App() {
     useState<boolean>(false);
   const [gscError, setGscError] = useState<string | null>(null);
   const [gscNeedsReconnect, setGscNeedsReconnect] = useState<boolean>(false);
+  const [gscCustomSites, setGscCustomSites] = useState<GscVerifiedSite[]>([]);
+  const [gscNewlyAddedSiteUrls, setGscNewlyAddedSiteUrls] = useState<string[]>([]);
+  const [gscRefreshFeedback, setGscRefreshFeedback] = useState<{
+    totalCount: number;
+    addedSiteUrls: string[];
+  } | null>(null);
 
   // Server-managed API configuration status (no API keys or Client IDs in browser storage)
   const [serverApiStatus, setServerApiStatus] = useState<ServerApiConfigStatus>({
@@ -153,6 +162,12 @@ export default function App() {
   } | null>(null);
   const reportDomainRef = useRef<string>(report.domain);
   reportDomainRef.current = report.domain;
+  const gscSitesRef = useRef<GscVerifiedSite[]>(gscSites);
+  gscSitesRef.current = gscSites;
+  const gscCustomSitesRef = useRef<GscVerifiedSite[]>(gscCustomSites);
+  gscCustomSitesRef.current = gscCustomSites;
+  const selectedGscSiteUrlRef = useRef<string>(selectedGscSiteUrl);
+  selectedGscSiteUrlRef.current = selectedGscSiteUrl;
 
   // Wipe legacy browser keys, load server config + GIS script, and restore any existing HttpOnly GSC session
   useEffect(() => {
@@ -369,26 +384,47 @@ export default function App() {
   const loadVerifiedSitesWithAuth = async (params: {
     accessToken: string | null;
     preferredDomain: string;
+    isManualRefresh?: boolean;
   }) => {
     setIsLoadingGscSites(true);
     setGscError(null);
     setGscNeedsReconnect(false);
+    if (params.isManualRefresh) {
+      setGscRefreshFeedback(null);
+    }
 
     try {
-      const sites = await fetchGscSitesFromServer({
+      const fetchedSites = await fetchGscSitesFromServer({
         accessToken: params.accessToken,
+        forceRefresh: Boolean(params.isManualRefresh),
       });
-      setGscSites(sites);
+
+      const reconciled = reconcileRefreshedGscSites({
+        previousSites: gscSitesRef.current,
+        fetchedSites,
+        customSites: gscCustomSitesRef.current,
+        currentSelectedSiteUrl: selectedGscSiteUrlRef.current,
+        preferredDomain: params.preferredDomain,
+        preserveCurrentSelection: Boolean(params.isManualRefresh),
+      });
+
+      setGscSites(reconciled.sites);
       setIsLoadingGscSites(false);
 
-      if (sites.length > 0) {
-        const matchedSite =
-          sites.find(
-            (site) =>
-              extractDomainFromSiteUrl(site.siteUrl) === params.preferredDomain,
-          ) ?? sites[0];
+      if (params.isManualRefresh) {
+        setGscNewlyAddedSiteUrls(reconciled.addedSiteUrls);
+        setGscRefreshFeedback({
+          totalCount: reconciled.sites.length,
+          addedSiteUrls: reconciled.addedSiteUrls,
+        });
+      } else {
+        setGscNewlyAddedSiteUrls([]);
+        setGscRefreshFeedback(null);
+      }
+
+      if (reconciled.nextSelectedSiteUrl) {
         await loadAnalyticsForSite({
-          siteUrl: matchedSite.siteUrl,
+          siteUrl: reconciled.nextSelectedSiteUrl,
           accessToken: params.accessToken,
         });
       } else {
@@ -397,9 +433,11 @@ export default function App() {
       }
     } catch (err) {
       setIsLoadingGscSites(false);
-      setGscSites([]);
-      setSelectedGscSiteUrl('');
-      setGscLiveAnalytics(null);
+      if (!params.isManualRefresh) {
+        setGscSites([]);
+        setSelectedGscSiteUrl('');
+        setGscLiveAnalytics(null);
+      }
       const isGscErr = err instanceof GscApiError;
       const message =
         err instanceof Error
@@ -593,6 +631,9 @@ export default function App() {
     setGscServerSessionActive(false);
     setIsConnectingGsc(false);
     setGscSites([]);
+    setGscCustomSites([]);
+    setGscNewlyAddedSiteUrls([]);
+    setGscRefreshFeedback(null);
     setSelectedGscSiteUrl('');
     setGscLiveAnalytics(null);
     setIsLoadingGscSites(false);
@@ -604,6 +645,20 @@ export default function App() {
 
   const handleSelectGscSite = (siteUrl: string) => {
     if ((!gscAccessToken && !gscServerSessionActive) || !siteUrl) return;
+    setGscNewlyAddedSiteUrls((prev) => prev.filter((url) => url !== siteUrl));
+    void loadAnalyticsForSite({
+      siteUrl,
+      accessToken: gscAccessToken,
+    });
+  };
+
+  const handleAddCustomGscSite = (siteUrl: string) => {
+    if ((!gscAccessToken && !gscServerSessionActive) || !siteUrl) return;
+    setGscCustomSites((prev) => addCustomGscSiteToList(prev, siteUrl));
+    setGscSites((prev) => addCustomGscSiteToList(prev, siteUrl));
+    setGscNewlyAddedSiteUrls((prev) =>
+      prev.includes(siteUrl) ? prev : [...prev, siteUrl],
+    );
     void loadAnalyticsForSite({
       siteUrl,
       accessToken: gscAccessToken,
@@ -1140,6 +1195,8 @@ export default function App() {
                       gscSites={gscSites}
                       isLoadingSites={isLoadingGscSites}
                       selectedSiteUrl={selectedGscSiteUrl}
+                      newlyAddedSiteUrls={gscNewlyAddedSiteUrls}
+                      refreshFeedback={gscRefreshFeedback}
                       livePeriod={gscLivePeriod}
                       liveAnalytics={gscLiveAnalytics}
                       isLoadingAnalytics={isLoadingGscAnalytics}
@@ -1149,12 +1206,15 @@ export default function App() {
                       onReconnectGsc={() => void handleConnectGsc()}
                       onDisconnectGsc={handleDisconnectGsc}
                       onSelectSite={handleSelectGscSite}
+                      onAddCustomSite={handleAddCustomGscSite}
+                      onDismissRefreshFeedback={() => setGscRefreshFeedback(null)}
                       onChangeLivePeriod={handleChangeGscLivePeriod}
                       onRetrySites={() => {
                         if (gscServerSessionActive || gscAccessToken) {
                           void loadVerifiedSitesWithAuth({
                             accessToken: gscAccessToken,
                             preferredDomain: report.domain,
+                            isManualRefresh: true,
                           });
                         }
                       }}

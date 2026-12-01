@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Check,
   CheckCircle2,
   Eye,
   Globe,
@@ -11,11 +12,15 @@ import {
   LogOut,
   MousePointerClick,
   Percent,
+  Plus,
   RefreshCw,
   RotateCcw,
+  Search,
+  Sparkles,
   Trophy,
+  X,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { type FormEvent, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import type {
   AuditReport,
@@ -24,6 +29,10 @@ import type {
   GscVerifiedSite,
 } from '../types/audit';
 import { getSearchConsoleSnapshot } from '../utils/auditEngine';
+import {
+  type GscPropertyInputType,
+  normalizeGscPropertyInput,
+} from '../utils/gscDomainManager';
 
 interface SearchConsoleTabProps {
   report: AuditReport;
@@ -32,6 +41,11 @@ interface SearchConsoleTabProps {
   gscSites: GscVerifiedSite[];
   isLoadingSites: boolean;
   selectedSiteUrl: string;
+  newlyAddedSiteUrls: string[];
+  refreshFeedback: {
+    totalCount: number;
+    addedSiteUrls: string[];
+  } | null;
   livePeriod: GscPeriod;
   liveAnalytics: GscLiveAnalytics | null;
   isLoadingAnalytics: boolean;
@@ -41,6 +55,8 @@ interface SearchConsoleTabProps {
   onReconnectGsc: () => void;
   onDisconnectGsc: () => void;
   onSelectSite: (siteUrl: string) => void;
+  onAddCustomSite: (siteUrl: string) => void;
+  onDismissRefreshFeedback: () => void;
   onChangeLivePeriod: (period: GscPeriod) => void;
   onRetrySites: () => void;
   onRetryAnalytics: () => void;
@@ -56,6 +72,8 @@ export function SearchConsoleTab({
   gscSites,
   isLoadingSites,
   selectedSiteUrl,
+  newlyAddedSiteUrls,
+  refreshFeedback,
   livePeriod,
   liveAnalytics,
   isLoadingAnalytics,
@@ -65,6 +83,8 @@ export function SearchConsoleTab({
   onReconnectGsc,
   onDisconnectGsc,
   onSelectSite,
+  onAddCustomSite,
+  onDismissRefreshFeedback,
   onChangeLivePeriod,
   onRetrySites,
   onRetryAnalytics,
@@ -76,9 +96,15 @@ export function SearchConsoleTab({
   const [sortBy, setSortBy] = useState<SortKey>('clicks');
   const [sortAsc, setSortAsc] = useState(false);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const [highlightSelector, setHighlightSelector] = useState(false);
+  const [isDomainSwitcherOpen, setIsDomainSwitcherOpen] = useState(false);
+  const [domainSearchQuery, setDomainSearchQuery] = useState('');
+  const [manualDomainInput, setManualDomainInput] = useState('');
+  const [manualPropertyType, setManualPropertyType] =
+    useState<GscPropertyInputType>('url_prefix');
+  const [manualDomainError, setManualDomainError] = useState<string | null>(null);
 
   const siteSelectRef = useRef<HTMLSelectElement | null>(null);
+  const manualDomainInputRef = useRef<HTMLInputElement | null>(null);
 
   const numberLocale = lang === 'ar' ? 'en-US' : 'fr-FR';
   const formatDecimal = (val: number, digits: number) =>
@@ -148,10 +174,52 @@ export function SearchConsoleTab({
     }
   };
 
-  const handleFocusDomainSelect = () => {
-    siteSelectRef.current?.focus();
-    setHighlightSelector(true);
-    window.setTimeout(() => setHighlightSelector(false), 1400);
+  const newlyAddedSet = useMemo(
+    () => new Set(newlyAddedSiteUrls),
+    [newlyAddedSiteUrls],
+  );
+
+  const filteredGscSites = useMemo(() => {
+    const q = domainSearchQuery.trim().toLowerCase();
+    if (!q) return gscSites;
+    return gscSites.filter(
+      (site) =>
+        site.siteUrl.toLowerCase().includes(q) ||
+        site.displayLabel.toLowerCase().includes(q),
+    );
+  }, [gscSites, domainSearchQuery]);
+
+  const handleToggleDomainSwitcher = () => {
+    setIsDomainSwitcherOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setManualDomainError(null);
+      }
+      return next;
+    });
+  };
+
+  const handlePickDomainFromSwitcher = (siteUrl: string) => {
+    onSelectSite(siteUrl);
+    setIsDomainSwitcherOpen(false);
+    setDomainSearchQuery('');
+  };
+
+  const handleManualDomainSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const res = normalizeGscPropertyInput(manualDomainInput, manualPropertyType);
+    if (!res.valid) {
+      setManualDomainError(
+        res.errorCode === 'empty'
+          ? t.gscTab.manualDomainEmptyError
+          : t.gscTab.manualDomainInvalidError,
+      );
+      return;
+    }
+    setManualDomainError(null);
+    setManualDomainInput('');
+    onAddCustomSite(res.siteUrl);
+    setIsDomainSwitcherOpen(false);
   };
 
   const localizedPeriodLabel = t.gscTab.periods[period];
@@ -277,8 +345,8 @@ export function SearchConsoleTab({
                   disabled={gscSites.length === 0 || isLoadingAnalytics}
                   dir="ltr"
                   className={`min-h-10 w-full min-w-0 cursor-pointer rounded-lg border bg-white px-3 py-1.5 font-mono text-xs text-slate-900 shadow-2xs transition-all hover:border-slate-300 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 disabled:cursor-not-allowed disabled:bg-slate-100 sm:text-sm ${
-                    highlightSelector
-                      ? 'border-emerald-600 ring-2 ring-emerald-500/35'
+                    isDomainSwitcherOpen
+                      ? 'border-emerald-600 ring-2 ring-emerald-500/25'
                       : 'border-slate-200/90'
                   }`}
                 >
@@ -290,6 +358,9 @@ export function SearchConsoleTab({
                         {site.siteUrl} ·{' '}
                         {t.gscTab.permissions[site.permissionLevel] ??
                           site.permissionLevel}
+                        {newlyAddedSet.has(site.siteUrl)
+                          ? ` (${t.gscTab.newDomainBadge})`
+                          : ''}
                       </option>
                     ))
                   )}
@@ -299,17 +370,30 @@ export function SearchConsoleTab({
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {gscSites.length > 0 && (
-              <button
-                type="button"
-                onClick={handleFocusDomainSelect}
-                data-testid="gsc-change-domain-btn"
-                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 whitespace-nowrap"
-              >
-                <Globe className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-                <span>{t.gscTab.changeDomain}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleToggleDomainSwitcher}
+              aria-expanded={isDomainSwitcherOpen}
+              aria-controls="gsc-domain-switcher-panel"
+              data-testid="gsc-change-domain-btn"
+              className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-2xs transition-colors whitespace-nowrap ${
+                isDomainSwitcherOpen
+                  ? 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700'
+                  : 'border-slate-200/90 bg-white text-slate-800 hover:bg-slate-50'
+              }`}
+            >
+              <Globe
+                className={`h-3.5 w-3.5 ${
+                  isDomainSwitcherOpen ? 'text-white' : 'text-emerald-600'
+                }`}
+                aria-hidden="true"
+              />
+              <span>
+                {isDomainSwitcherOpen
+                  ? t.gscTab.closeDomainSwitcher
+                  : t.gscTab.changeDomain}
+              </span>
+            </button>
             <button
               type="button"
               onClick={onRetrySites}
@@ -318,10 +402,14 @@ export function SearchConsoleTab({
               className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-60 whitespace-nowrap"
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 ${isLoadingSites ? 'animate-spin' : ''}`}
+                className={`h-3.5 w-3.5 text-emerald-600 ${isLoadingSites ? 'animate-spin' : ''}`}
                 aria-hidden="true"
               />
-              <span>{t.gscTab.refreshDomains}</span>
+              <span>
+                {isLoadingSites
+                  ? t.gscTab.refreshingDomains
+                  : t.gscTab.refreshDomains}
+              </span>
             </button>
             <button
               type="button"
@@ -334,6 +422,274 @@ export function SearchConsoleTab({
             </button>
           </div>
         </div>
+
+        {/* Refresh Feedback Banner (Highlights newly discovered domains in the list) */}
+        {refreshFeedback && !isLoadingSites && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="gsc-refresh-feedback"
+            className="flex flex-col gap-2.5 bg-emerald-50/75 px-6 py-3 text-xs text-emerald-950 sm:flex-row sm:items-center sm:justify-between lg:px-8"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <Sparkles
+                className="h-4 w-4 shrink-0 text-emerald-600"
+                aria-hidden="true"
+              />
+              <span className="font-semibold">
+                {refreshFeedback.addedSiteUrls.length > 0
+                  ? t.gscTab.refreshSuccessNew(
+                      refreshFeedback.addedSiteUrls.length,
+                      refreshFeedback.totalCount,
+                    )
+                  : t.gscTab.refreshSuccessSame(refreshFeedback.totalCount)}
+              </span>
+
+              {refreshFeedback.addedSiteUrls.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {refreshFeedback.addedSiteUrls.map((newUrl) => (
+                    <button
+                      key={newUrl}
+                      type="button"
+                      data-testid="gsc-switch-new-domain-btn"
+                      onClick={() => handlePickDomainFromSwitcher(newUrl)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-900 shadow-2xs transition-colors hover:bg-emerald-600 hover:text-white"
+                    >
+                      <span dir="ltr">{newUrl}</span>
+                      <span>→ {t.gscTab.switchToNewDomain}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={onDismissRefreshFeedback}
+              aria-label={t.results.closeNotice}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 self-start rounded-md px-2 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 sm:self-auto"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t.results.closeNotice}</span>
+            </button>
+          </div>
+        )}
+
+        {/* Interactive Connected Domain Switcher & New Domain Refresh Panel */}
+        {isDomainSwitcherOpen && (
+          <div
+            id="gsc-domain-switcher-panel"
+            data-testid="gsc-domain-switcher-panel"
+            className="bg-slate-50/90 px-6 py-5 lg:px-8"
+          >
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h3 className="font-display text-sm font-bold text-slate-950">
+                  {t.gscTab.domainSwitcherTitle}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {t.gscTab.domainSwitcherSubtitle}
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onRetrySites}
+                  disabled={isLoadingSites}
+                  data-testid="gsc-switcher-refresh-btn"
+                  className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 disabled:opacity-60 whitespace-nowrap"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${isLoadingSites ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {isLoadingSites
+                      ? t.gscTab.refreshingDomains
+                      : t.gscTab.refreshDomains}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onReconnectGsc}
+                  data-testid="gsc-switch-account-btn"
+                  className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 whitespace-nowrap"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                  <span>{t.gscTab.switchGoogleAccount}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Verified Domains List */}
+            {gscSites.length > 0 && (
+              <div className="mt-4">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-xs font-semibold text-slate-700">
+                    {t.gscTab.domainsCount(gscSites.length)}
+                  </p>
+                  {gscSites.length > 3 && (
+                    <div className="relative w-full sm:max-w-xs">
+                      <Search
+                        className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        value={domainSearchQuery}
+                        onChange={(e) => setDomainSearchQuery(e.target.value)}
+                        placeholder={t.gscTab.filterDomainsPlaceholder}
+                        data-testid="gsc-domain-filter-input"
+                        className="min-h-9 w-full rounded-lg border border-slate-200 bg-white ps-8 pe-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {filteredGscSites.length === 0 ? (
+                  <p className="mt-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-500">
+                    {t.gscTab.noFilteredDomains}
+                  </p>
+                ) : (
+                  <div
+                    className="mt-2.5 grid grid-cols-1 gap-2 md:grid-cols-2"
+                    data-testid="gsc-domain-switcher-list"
+                  >
+                    {filteredGscSites.map((site) => {
+                      const isActive = site.siteUrl === selectedSiteUrl;
+                      const isNew = newlyAddedSet.has(site.siteUrl);
+                      return (
+                        <button
+                          key={site.siteUrl}
+                          type="button"
+                          onClick={() => handlePickDomainFromSwitcher(site.siteUrl)}
+                          disabled={isLoadingAnalytics}
+                          data-testid="gsc-domain-option-btn"
+                          data-site-url={site.siteUrl}
+                          className={`flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-start transition-all disabled:opacity-60 ${
+                            isActive
+                              ? 'border-emerald-500 bg-emerald-50/70 shadow-2xs'
+                              : 'border-slate-200/90 bg-white hover:border-emerald-300 hover:bg-emerald-50/30'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p
+                              dir="ltr"
+                              className="truncate font-mono text-xs font-semibold text-slate-950 text-start"
+                            >
+                              {site.siteUrl}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-slate-500">
+                              {t.gscTab.permissions[site.permissionLevel] ??
+                                site.permissionLevel}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {isNew && (
+                              <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                                {t.gscTab.newDomainBadge}
+                              </span>
+                            )}
+                            {isActive ? (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+                                <Check className="h-3 w-3" aria-hidden="true" />
+                                <span>{t.gscTab.activeDomainBadge}</span>
+                              </span>
+                            ) : (
+                              <span className="text-xs font-semibold text-emerald-700">
+                                {t.gscTab.selectThisDomain}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Manual Verified Property Input */}
+            <form
+              onSubmit={handleManualDomainSubmit}
+              className="mt-4 rounded-xl border border-slate-200/90 bg-white p-4"
+            >
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <label
+                  htmlFor="gsc-manual-domain-input"
+                  className="text-xs font-semibold text-slate-900"
+                >
+                  {t.gscTab.manualDomainHeading}
+                </label>
+                <div
+                  className="inline-flex self-start rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold"
+                  role="group"
+                  aria-label={t.gscTab.manualDomainHeading}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setManualPropertyType('url_prefix')}
+                    aria-pressed={manualPropertyType === 'url_prefix'}
+                    className={`cursor-pointer rounded-md px-2 py-1 transition-colors ${
+                      manualPropertyType === 'url_prefix'
+                        ? 'bg-white text-slate-950 shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-950'
+                    }`}
+                  >
+                    {t.gscTab.propertyTypeUrl}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setManualPropertyType('domain')}
+                    aria-pressed={manualPropertyType === 'domain'}
+                    className={`cursor-pointer rounded-md px-2 py-1 transition-colors ${
+                      manualPropertyType === 'domain'
+                        ? 'bg-white text-slate-950 shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-950'
+                    }`}
+                  >
+                    {t.gscTab.propertyTypeDomain}
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+                <input
+                  ref={manualDomainInputRef}
+                  id="gsc-manual-domain-input"
+                  data-testid="gsc-manual-domain-input"
+                  type="text"
+                  dir="ltr"
+                  value={manualDomainInput}
+                  onChange={(e) => {
+                    setManualDomainInput(e.target.value);
+                    if (manualDomainError) setManualDomainError(null);
+                  }}
+                  placeholder={t.gscTab.manualDomainPlaceholder}
+                  className="min-h-10 flex-1 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 font-mono text-xs text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                />
+                <button
+                  type="submit"
+                  data-testid="gsc-manual-domain-submit"
+                  disabled={isLoadingAnalytics}
+                  className="inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700 disabled:opacity-60 whitespace-nowrap"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t.gscTab.connectCustomDomain}</span>
+                </button>
+              </div>
+              {manualDomainError && (
+                <p
+                  role="alert"
+                  data-testid="gsc-manual-domain-error"
+                  className="mt-1.5 text-xs font-medium text-red-600"
+                >
+                  {manualDomainError}
+                </p>
+              )}
+            </form>
+          </div>
+        )}
 
         {/* Live API Error Banner (Always displays real error + Reconnecter Google on 401/403) */}
         {gscError && (
