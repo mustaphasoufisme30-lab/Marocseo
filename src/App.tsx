@@ -43,6 +43,7 @@ import {
 } from './utils/googleApiServices';
 import {
   addCustomGscSiteToList,
+  findMatchingVerifiedSite,
   reconcileRefreshedGscSites,
 } from './utils/gscDomainManager';
 import {
@@ -344,6 +345,7 @@ export default function App() {
     siteUrl: string;
     accessToken: string | null;
     period?: GscPeriod;
+    isCustomEntry?: boolean;
   }) => {
     if (!params.siteUrl) return;
     const reqId = ++analyticsRequestSeqRef.current;
@@ -360,18 +362,53 @@ export default function App() {
         accessToken: params.accessToken,
       });
       if (reqId !== analyticsRequestSeqRef.current) return;
+
+      // If the server auto-resolved an alternate verified property format (e.g. sc-domain: vs https://),
+      // sync the selector & dropdown list cleanly so the user sees the real verified property.
+      if (analytics.siteUrl && analytics.siteUrl !== params.siteUrl) {
+        setSelectedGscSiteUrl(analytics.siteUrl);
+        setGscCustomSites((prev) =>
+          prev.filter((site) => site.siteUrl !== params.siteUrl),
+        );
+        setGscSites((prev) =>
+          addCustomGscSiteToList(
+            prev.filter((site) => site.siteUrl !== params.siteUrl),
+            analytics.siteUrl,
+          ),
+        );
+      }
+
       setGscLiveAnalytics(analytics);
     } catch (err) {
       if (reqId !== analyticsRequestSeqRef.current) return;
       setGscLiveAnalytics(null);
       const isGscErr = err instanceof GscApiError;
+      const errCode = isGscErr ? err.code : '';
       const message =
         err instanceof Error
           ? err.message
           : 'Impossible de charger les données Search Console pour cette propriété.';
+
+      // Remove unverified manually-entered domain so it does not pollute the dropdown
+      if (params.isCustomEntry && errCode === 'SITE_NOT_VERIFIED') {
+        const remainingSites = gscSitesRef.current.filter(
+          (site) => site.siteUrl !== params.siteUrl,
+        );
+        setGscCustomSites((prev) =>
+          prev.filter((site) => site.siteUrl !== params.siteUrl),
+        );
+        setGscSites(remainingSites);
+        setGscNewlyAddedSiteUrls((prev) =>
+          prev.filter((url) => url !== params.siteUrl),
+        );
+        setSelectedGscSiteUrl(remainingSites[0]?.siteUrl ?? '');
+      }
+
       const needsReconnect =
-        (isGscErr && err.needsReconnect) ||
-        /401|403|expiré|scope/i.test(message);
+        errCode === 'SITE_NOT_VERIFIED'
+          ? false
+          : (isGscErr && err.needsReconnect) ||
+            /401|expiré|scope/i.test(message);
       setGscNeedsReconnect(needsReconnect);
       setGscError(message);
     } finally {
@@ -451,7 +488,7 @@ export default function App() {
     }
   };
 
-  const handleConnectGsc = async () => {
+  const handleConnectGsc = async (options?: { selectAccount?: boolean }) => {
     if (gscAuthAbortRef.current) {
       gscAuthAbortRef.current.abort();
     }
@@ -490,7 +527,9 @@ export default function App() {
     // Mode 1 (Preferred): Full OAuth 2.0 Authorization Code flow (offline + consent + refresh_token in HttpOnly cookie)
     if (effectiveStatus.gscOAuthCodeFlowConfigured) {
       try {
-        const { url } = await fetchGscOAuthUrl();
+        const { url } = await fetchGscOAuthUrl({
+          selectAccount: Boolean(options?.selectAccount),
+        });
         if (controller.signal.aborted) {
           if (preOpenedPopup && !preOpenedPopup.closed) preOpenedPopup.close();
           return;
@@ -580,7 +619,7 @@ export default function App() {
       await loadGoogleIdentityScript();
       if (controller.signal.aborted) return;
       const { accessToken } = await requestGscAccessToken(authInit.clientId, {
-        prompt: 'consent',
+        prompt: options?.selectAccount ? 'select_account consent' : 'consent',
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
@@ -654,6 +693,21 @@ export default function App() {
 
   const handleAddCustomGscSite = (siteUrl: string) => {
     if ((!gscAccessToken && !gscServerSessionActive) || !siteUrl) return;
+
+    // If the user already has a verified property for this domain (e.g. sc-domain: or https://www.),
+    // select that exact verified property to avoid a 403 format mismatch from Google.
+    const existingMatch = findMatchingVerifiedSite(gscSitesRef.current, siteUrl);
+    if (existingMatch) {
+      setGscNewlyAddedSiteUrls((prev) =>
+        prev.filter((url) => url !== existingMatch.siteUrl),
+      );
+      void loadAnalyticsForSite({
+        siteUrl: existingMatch.siteUrl,
+        accessToken: gscAccessToken,
+      });
+      return;
+    }
+
     setGscCustomSites((prev) => addCustomGscSiteToList(prev, siteUrl));
     setGscSites((prev) => addCustomGscSiteToList(prev, siteUrl));
     setGscNewlyAddedSiteUrls((prev) =>
@@ -662,6 +716,7 @@ export default function App() {
     void loadAnalyticsForSite({
       siteUrl,
       accessToken: gscAccessToken,
+      isCustomEntry: true,
     });
   };
 
@@ -1203,7 +1258,9 @@ export default function App() {
                       gscError={gscError}
                       gscNeedsReconnect={gscNeedsReconnect}
                       onConnectGsc={() => void handleConnectGsc()}
-                      onReconnectGsc={() => void handleConnectGsc()}
+                      onReconnectGsc={() =>
+                        void handleConnectGsc({ selectAccount: true })
+                      }
                       onDisconnectGsc={handleDisconnectGsc}
                       onSelectSite={handleSelectGscSite}
                       onAddCustomSite={handleAddCustomGscSite}

@@ -268,7 +268,7 @@ test('fetchGscAnalyticsServerSide encodes sc-domain:, queries ["query","page"] r
   }
 });
 
-test('fetchGscSitesServerSide surfaces 403 error with needsReconnect=true', async () => {
+test('fetchGscSitesServerSide surfaces 403 MISSING_SCOPE with clearCookie=true and needsReconnect=true', async () => {
   const mockFetch = (async () =>
     ({
       ok: false,
@@ -287,7 +287,174 @@ test('fetchGscSitesServerSide surfaces 403 error with needsReconnect=true', asyn
   assert.equal(res.ok, false);
   if (!res.ok) {
     assert.equal(res.status, 403);
+    assert.equal(res.code, 'MISSING_SCOPE');
+    assert.equal(res.clearCookie, true);
     assert.equal(res.needsReconnect, true);
     assert.match(res.error, /403/);
   }
 });
+
+test('buildGoogleOAuthAuthorizationUrl uses select_account consent when selectAccount=true', () => {
+  const url = new URL(
+    buildGoogleOAuthAuthorizationUrl({
+      clientId: 'client-id.apps.googleusercontent.com',
+      redirectUri: 'https://example.com/api/gsc/callback',
+      state: 'state_1234567890abcdef',
+      selectAccount: true,
+    }),
+  );
+  assert.equal(url.searchParams.get('prompt'), 'select_account consent');
+});
+
+test('fetchGscSitesServerSide falls back to searchconsole.googleapis.com when legacy host returns 403', async () => {
+  const calledUrls: string[] = [];
+  const mockFetch = (async (input: string | URL | Request) => {
+    const url = String(input);
+    calledUrls.push(url);
+    if (url.startsWith('https://www.googleapis.com/')) {
+      return {
+        ok: false,
+        status: 403,
+        json: async () => ({
+          error: { code: 403, message: 'Legacy endpoint forbidden.' },
+        }),
+      } as Response;
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        siteEntry: [
+          { siteUrl: 'sc-domain:boutique.com', permissionLevel: 'siteOwner' },
+        ],
+      }),
+    } as Response;
+  }) as typeof fetch;
+
+  const res = await fetchGscSitesServerSide({
+    session: null,
+    bearerToken: 'ya29.valid_token',
+    fetchImpl: mockFetch,
+  });
+
+  assert.equal(res.ok, true);
+  assert.equal(calledUrls[0], 'https://www.googleapis.com/webmasters/v3/sites');
+  assert.equal(calledUrls[1], 'https://searchconsole.googleapis.com/webmasters/v3/sites');
+  if (res.ok) {
+    assert.equal(res.sites.length, 1);
+    assert.equal(res.sites[0].siteUrl, 'sc-domain:boutique.com');
+  }
+});
+
+test('fetchGscAnalyticsServerSide auto-resolves 403 format mismatch (https:// -> sc-domain:) to verified property', async () => {
+  const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (url === GSC_WEBMASTERS_SITES_ENDPOINT) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          siteEntry: [
+            { siteUrl: 'sc-domain:maison-atelier.com', permissionLevel: 'siteOwner' },
+          ],
+        }),
+      } as Response;
+    }
+    if (url.includes(encodeURIComponent('https://maison-atelier.com/'))) {
+      return {
+        ok: false,
+        status: 403,
+        json: async () => ({
+          error: {
+            code: 403,
+            message: "User does not have sufficient permission for site 'https://maison-atelier.com/'.",
+          },
+        }),
+      } as Response;
+    }
+    const body = JSON.parse(String(init?.body ?? '{}')) as { dimensions?: string[] };
+    if (Array.isArray(body.dimensions)) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          rows: [
+            {
+              keys: ['tapis laine', 'https://maison-atelier.com/tapis'],
+              clicks: 50,
+              impressions: 800,
+              ctr: 0.0625,
+              position: 4.2,
+            },
+          ],
+        }),
+      } as Response;
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        rows: [{ clicks: 50, impressions: 800, ctr: 0.0625, position: 4.2 }],
+      }),
+    } as Response;
+  }) as typeof fetch;
+
+  const res = await fetchGscAnalyticsServerSide({
+    siteUrl: 'https://maison-atelier.com/',
+    startDate: '2026-11-01',
+    endDate: '2026-11-30',
+    session: null,
+    bearerToken: 'ya29.valid_token',
+    fetchImpl: mockFetch,
+  });
+
+  assert.equal(res.ok, true);
+  if (res.ok) {
+    assert.equal(res.analytics.siteUrl, 'sc-domain:maison-atelier.com');
+    assert.equal(res.analytics.totalClicks, 50);
+  }
+});
+
+test('fetchGscAnalyticsServerSide returns SITE_NOT_VERIFIED instead of false scope error when user does not own domain', async () => {
+  const mockFetch = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url === GSC_WEBMASTERS_SITES_ENDPOINT) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          siteEntry: [
+            { siteUrl: 'sc-domain:autre-site.com', permissionLevel: 'siteOwner' },
+          ],
+        }),
+      } as Response;
+    }
+    return {
+      ok: false,
+      status: 403,
+      json: async () => ({
+        error: {
+          code: 403,
+          message: "User does not have sufficient permission for site 'https://inconnu.com/'.",
+        },
+      }),
+    } as Response;
+  }) as typeof fetch;
+
+  const res = await fetchGscAnalyticsServerSide({
+    siteUrl: 'https://inconnu.com/',
+    startDate: '2026-11-01',
+    endDate: '2026-11-30',
+    session: null,
+    bearerToken: 'ya29.valid_token',
+    fetchImpl: mockFetch,
+  });
+
+  assert.equal(res.ok, false);
+  if (!res.ok) {
+    assert.equal(res.code, 'SITE_NOT_VERIFIED');
+    assert.doesNotMatch(res.error, /scope manquant/i);
+    assert.match(res.error, /autre-site\.com/);
+  }
+});
+

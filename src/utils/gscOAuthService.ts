@@ -439,11 +439,34 @@ function formatGscApiHttpError(
     );
   }
 
+  if (
+    status === 403 &&
+    (lower.includes('insufficient authentication scopes') ||
+      lower.includes('access_token_scope_insufficient') ||
+      lower.includes('insufficient_scope'))
+  ) {
+    return new GscApiError(
+      "Autorisation Google Search Console (webmasters.readonly) manquante sur ce jeton. Cliquez sur « Reconnecter Google » et cochez bien la case d'accès Search Console sur l'écran Google.",
+      { status: 403, code: 'MISSING_SCOPE', needsReconnect: true },
+    );
+  }
+
+  if (
+    status === 403 &&
+    (lower.includes('does not have sufficient permission for site') ||
+      lower.includes('sufficient permission for site'))
+  ) {
+    return new GscApiError(
+      "Ce compte Google n'a pas accès à cette propriété dans Google Search Console. Sélectionnez un domaine vérifié dans la liste ou cliquez sur « Changer de compte Google ».",
+      { status: 403, code: 'SITE_NOT_VERIFIED', needsReconnect: false },
+    );
+  }
+
   if (status === 403) {
     return new GscApiError(
       msg
-        ? `Erreur 403 (Accès refusé / scope manquant) : ${msg}`
-        : 'Erreur 403 : Accès refusé à cette propriété Google Search Console. Cliquez sur « Reconnecter Google » et vérifiez vos permissions.',
+        ? `Erreur 403 (Accès refusé) : ${msg}. Cliquez sur « Reconnecter Google » en cochant l'accès Search Console ou vérifiez vos droits sur cette propriété.`
+        : 'Erreur 403 : Accès refusé par Google Search Console. Cliquez sur « Reconnecter Google » et vérifiez vos permissions.',
       { status: 403, code: 'INSUFFICIENT_PERMISSION', needsReconnect: true },
     );
   }
@@ -814,13 +837,27 @@ export async function fetchGscServerSession(
 }
 
 export async function fetchGscOAuthUrl(
-  fetchImpl?: typeof fetch,
+  fetchImplOrOptions?:
+    | typeof fetch
+    | { fetchImpl?: typeof fetch; selectAccount?: boolean },
 ): Promise<{ url: string; redirectUri: string }> {
+  const fetchImpl =
+    typeof fetchImplOrOptions === 'function'
+      ? fetchImplOrOptions
+      : fetchImplOrOptions?.fetchImpl;
+  const selectAccount =
+    typeof fetchImplOrOptions === 'object' && fetchImplOrOptions !== null
+      ? Boolean(fetchImplOrOptions.selectAccount)
+      : false;
+
   const fetcher = fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
   if (!fetcher) {
     throw new GscApiError('Client HTTP indisponible.');
   }
-  const res = await fetcher('/api/gsc/auth-url', {
+  const endpoint = selectAccount
+    ? '/api/gsc/auth-url?select_account=1'
+    : '/api/gsc/auth-url';
+  const res = await fetcher(endpoint, {
     method: 'GET',
     credentials: 'include',
     cache: 'no-store',

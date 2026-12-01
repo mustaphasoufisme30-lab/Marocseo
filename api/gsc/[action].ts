@@ -11,6 +11,8 @@ const GOOGLE_OAUTH_REVOKE_ENDPOINT =
   'https://oauth2.googleapis.com/revoke';
 const GSC_WEBMASTERS_SITES_ENDPOINT =
   'https://www.googleapis.com/webmasters/v3/sites';
+const GSC_SEARCHCONSOLE_SITES_ENDPOINT =
+  'https://searchconsole.googleapis.com/webmasters/v3/sites';
 
 const GSC_SESSION_COOKIE_NAME = 'marocseo_gsc_session';
 const GSC_STATE_COOKIE_NAME = 'marocseo_gsc_oauth_state';
@@ -428,7 +430,69 @@ function isValidSiteUrl(siteUrl: string): boolean {
   }
 }
 
-function classifyGoogleError(status: number, apiMessage?: string) {
+function extractNormalizedHostname(siteUrl: string): string {
+  const trimmed = siteUrl.trim();
+  if (trimmed.toLowerCase().startsWith('sc-domain:')) {
+    return trimmed
+      .slice('sc-domain:'.length)
+      .replace(/^www\./i, '')
+      .replace(/\/.*$/, '')
+      .toLowerCase();
+  }
+  try {
+    return new URL(trimmed).hostname.replace(/^www\./i, '').toLowerCase();
+  } catch {
+    return trimmed
+      .replace(/^https?:\/\//i, '')
+      .replace(/^www\./i, '')
+      .split('/')[0]
+      .toLowerCase();
+  }
+}
+
+function findMatchingVerifiedSiteUrl(
+  sites: Array<{ siteUrl: string; permissionLevel: string; displayLabel: string }>,
+  requestedSiteUrl: string,
+): string | null {
+  const exact = sites.find((s) => s.siteUrl === requestedSiteUrl.trim());
+  if (exact) return exact.siteUrl;
+
+  const targetHost = extractNormalizedHostname(requestedSiteUrl);
+  if (!targetHost) return null;
+
+  const matches = sites.filter(
+    (s) => extractNormalizedHostname(s.siteUrl) === targetHost,
+  );
+  if (matches.length === 0) return null;
+
+  return (
+    matches.find((s) => s.siteUrl.startsWith('sc-domain:'))?.siteUrl ??
+    matches.find((s) => s.siteUrl.startsWith('https://'))?.siteUrl ??
+    matches[0].siteUrl
+  );
+}
+
+function isMissingScope403(lowerMsg: string): boolean {
+  return (
+    lowerMsg.includes('insufficient authentication scopes') ||
+    lowerMsg.includes('access_token_scope_insufficient') ||
+    lowerMsg.includes('insufficient_scope')
+  );
+}
+
+function isSitePermission403(lowerMsg: string): boolean {
+  return (
+    lowerMsg.includes('does not have sufficient permission for site') ||
+    lowerMsg.includes('sufficient permission for site') ||
+    lowerMsg.includes('forbidden for site')
+  );
+}
+
+function classifyGoogleError(
+  status: number,
+  apiMessage?: string,
+  requestedSiteUrl?: string,
+) {
   const msg = (apiMessage ?? '').trim();
   const lower = msg.toLowerCase();
   if (status === 401) {
@@ -456,13 +520,31 @@ function classifyGoogleError(status: number, apiMessage?: string) {
       needsReconnect: true,
     };
   }
+  if (status === 403 && isMissingScope403(lower)) {
+    return {
+      status: 403,
+      code: 'MISSING_SCOPE',
+      error:
+        "Erreur 403 : autorisation Google Search Console (webmasters.readonly) manquante sur cette session. Cliquez sur « Reconnecter Google » et cochez bien la case d'accès Search Console sur l'écran Google.",
+      needsReconnect: true,
+    };
+  }
+  if (status === 403 && isSitePermission403(lower)) {
+    const label = requestedSiteUrl ? ` « ${requestedSiteUrl} »` : '';
+    return {
+      status: 403,
+      code: 'SITE_NOT_VERIFIED',
+      error: `Ce compte Google n'a pas accès à la propriété${label} dans Google Search Console. Sélectionnez un domaine vérifié dans la liste, validez ce domaine sur search.google.com/search-console ou cliquez sur « Changer de compte Google ».`,
+      needsReconnect: true,
+    };
+  }
   if (status === 403) {
     return {
       status: 403,
       code: 'INSUFFICIENT_PERMISSION',
       error: msg
-        ? `Erreur 403 (Accès refusé / scope manquant) : ${msg}`
-        : 'Erreur 403 : Accès refusé ou scope webmasters.readonly manquant. Cliquez sur « Reconnecter Google ».',
+        ? `Erreur 403 (Accès refusé) : ${msg}. Cliquez sur « Reconnecter Google » en cochant l'accès Search Console ou vérifiez vos droits sur cette propriété.`
+        : 'Erreur 403 : Accès refusé par Google Search Console. Cliquez sur « Reconnecter Google » et cochez la permission Search Console.',
       needsReconnect: true,
     };
   }
@@ -557,13 +639,14 @@ export default async function handler(
     }
     const state = crypto.randomBytes(24).toString('base64url');
     const redirectUri = resolveRedirectUri(req.headers);
+    const selectAccount = getQueryParam(req, 'select_account') === '1';
     const params = new URLSearchParams({
       client_id: config.clientId,
       redirect_uri: redirectUri,
       response_type: 'code',
       scope: GSC_OAUTH_SCOPE,
       access_type: 'offline',
-      prompt: 'consent',
+      prompt: selectAccount ? 'select_account consent' : 'consent',
       include_granted_scopes: 'true',
       state,
     });
@@ -681,7 +764,10 @@ export default async function handler(
       const session: GscStoredSession = {
         accessToken: tokenPayload.access_token,
         refreshToken:
-          tokenPayload.refresh_token?.trim() || existingSession?.refreshToken,
+          tokenPayload.refresh_token?.trim() ||
+          (existingSession?.scope?.includes('webmasters')
+            ? existingSession.refreshToken
+            : undefined),
         expiresAt: Date.now() + (Number(tokenPayload.expires_in) || 3600) * 1000,
         scope: grantedScope || GSC_OAUTH_SCOPE,
       };
@@ -716,9 +802,14 @@ export default async function handler(
       sendJson(res, 200, { connected: false, hasRefreshToken: false });
       return;
     }
+    const hasValidScope = !session.scope || session.scope.includes('webmasters');
+    if (!hasValidScope) {
+      appendSetCookie(res, makeCookie(GSC_SESSION_COOKIE_NAME, '', 0));
+    }
     const isUsable =
-      session.expiresAt > Date.now() + TOKEN_REFRESH_SKEW_MS ||
-      Boolean(session.refreshToken && config.oauthCodeFlowConfigured);
+      hasValidScope &&
+      (session.expiresAt > Date.now() + TOKEN_REFRESH_SKEW_MS ||
+        Boolean(session.refreshToken && config.oauthCodeFlowConfigured));
     sendJson(res, 200, {
       connected: isUsable,
       hasRefreshToken: Boolean(session.refreshToken),
@@ -744,8 +835,11 @@ export default async function handler(
       return;
     }
 
-    const fetchSites = async (token: string) => {
-      const response = await fetch(GSC_WEBMASTERS_SITES_ENDPOINT, {
+    const fetchSites = async (
+      token: string,
+      endpointUrl: string = GSC_WEBMASTERS_SITES_ENDPOINT,
+    ) => {
+      const response = await fetch(endpointUrl, {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -760,7 +854,8 @@ export default async function handler(
     };
 
     try {
-      let { response, payload } = await fetchSites(auth.token);
+      let currentToken = auth.token;
+      let { response, payload } = await fetchSites(currentToken);
 
       if (
         response.status === 401 &&
@@ -773,6 +868,7 @@ export default async function handler(
           config.clientSecret,
         );
         if (refreshed.ok) {
+          currentToken = refreshed.session.accessToken;
           appendSetCookie(
             res,
             makeCookie(
@@ -781,7 +877,7 @@ export default async function handler(
               SESSION_MAX_AGE_SECONDS,
             ),
           );
-          ({ response, payload } = await fetchSites(refreshed.session.accessToken));
+          ({ response, payload } = await fetchSites(currentToken));
         } else {
           appendSetCookie(res, makeCookie(GSC_SESSION_COOKIE_NAME, '', 0));
           sendJson(res, 401, {
@@ -793,11 +889,25 @@ export default async function handler(
         }
       }
 
+      if (
+        response.status === 403 &&
+        !isMissingScope403((payload.error?.message ?? '').toLowerCase())
+      ) {
+        const fallback = await fetchSites(
+          currentToken,
+          GSC_SEARCHCONSOLE_SITES_ENDPOINT,
+        );
+        if (fallback.response.ok && !fallback.payload.error) {
+          response = fallback.response;
+          payload = fallback.payload;
+        }
+      }
+
       if (!response.ok || payload.error) {
-        if (response.status === 401) {
+        const err = classifyGoogleError(response.status, payload.error?.message);
+        if (response.status === 401 || err.code === 'MISSING_SCOPE') {
           appendSetCookie(res, makeCookie(GSC_SESSION_COOKIE_NAME, '', 0));
         }
-        const err = classifyGoogleError(response.status, payload.error?.message);
         sendJson(res, err.status, err);
         return;
       }
@@ -879,12 +989,26 @@ export default async function handler(
       return;
     }
 
-    const endpoint = `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(
-      siteUrl,
-    )}/searchAnalytics/query`;
+    let effectiveSiteUrl = siteUrl;
+    let effectiveHost: 'webmasters' | 'searchconsole' = 'webmasters';
 
-    const postQuery = async (token: string, queryBody: Record<string, unknown>) => {
-      const response = await fetch(endpoint, {
+    const buildAnalyticsEndpoint = (
+      targetSiteUrl: string,
+      host: 'webmasters' | 'searchconsole',
+    ) =>
+      `${
+        host === 'searchconsole'
+          ? 'https://searchconsole.googleapis.com/webmasters/v3/sites'
+          : 'https://www.googleapis.com/webmasters/v3/sites'
+      }/${encodeURIComponent(targetSiteUrl)}/searchAnalytics/query`;
+
+    const postQuery = async (
+      token: string,
+      queryBody: Record<string, unknown>,
+      targetSiteUrl: string = effectiveSiteUrl,
+      host: 'webmasters' | 'searchconsole' = effectiveHost,
+    ) => {
+      const response = await fetch(buildAnalyticsEndpoint(targetSiteUrl, host), {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -952,14 +1076,115 @@ export default async function handler(
         }
       }
 
-      if (!mainCall.response.ok || mainCall.payload.error) {
-        if (mainCall.response.status === 401) {
-          appendSetCookie(res, makeCookie(GSC_SESSION_COOKIE_NAME, '', 0));
+      // Smart 403 recovery: auto-match verified property variant or try searchconsole.googleapis.com
+      if (mainCall.response.status === 403) {
+        const rawMsgLower = (mainCall.payload.error?.message ?? '').toLowerCase();
+        if (!isMissingScope403(rawMsgLower)) {
+          try {
+            let probeRes = await fetch(GSC_WEBMASTERS_SITES_ENDPOINT, {
+              method: 'GET',
+              headers: {
+                Authorization: `Bearer ${currentToken}`,
+                Accept: 'application/json',
+              },
+            });
+            if (probeRes.status === 403) {
+              const altProbe = await fetch(GSC_SEARCHCONSOLE_SITES_ENDPOINT, {
+                method: 'GET',
+                headers: {
+                  Authorization: `Bearer ${currentToken}`,
+                  Accept: 'application/json',
+                },
+              });
+              if (altProbe.ok) probeRes = altProbe;
+            }
+            if (probeRes.ok) {
+              const probePayload = (await probeRes.json().catch(() => ({}))) as {
+                siteEntry?: Array<{ siteUrl?: string; permissionLevel?: string }>;
+              };
+              const verifiedSites = (probePayload.siteEntry ?? [])
+                .filter(
+                  (item): item is { siteUrl: string; permissionLevel: string } =>
+                    typeof item.siteUrl === 'string' &&
+                    item.siteUrl.trim().length > 0 &&
+                    item.permissionLevel !== 'siteUnverifiedUser',
+                )
+                .map((item) => ({
+                  siteUrl: item.siteUrl.trim(),
+                  permissionLevel: item.permissionLevel ?? 'siteOwner',
+                  displayLabel: formatSiteLabel(item.siteUrl.trim()),
+                }));
+
+              const matchedUrl = findMatchingVerifiedSiteUrl(
+                verifiedSites,
+                effectiveSiteUrl,
+              );
+              if (matchedUrl && matchedUrl !== effectiveSiteUrl) {
+                const retried = await postQuery(
+                  currentToken,
+                  {
+                    startDate,
+                    endDate,
+                    dimensions: ['query', 'page'],
+                    rowLimit: 50,
+                  },
+                  matchedUrl,
+                  'webmasters',
+                );
+                if (retried.response.ok && !retried.payload.error) {
+                  effectiveSiteUrl = matchedUrl;
+                  mainCall = retried;
+                }
+              } else if (!matchedUrl) {
+                const availablePreview = verifiedSites
+                  .slice(0, 3)
+                  .map((s) => s.siteUrl)
+                  .join(', ');
+                const availableHint = availablePreview
+                  ? ` Propriétés disponibles sur ce compte : ${availablePreview}.`
+                  : '';
+                sendJson(res, 403, {
+                  status: 403,
+                  code: 'SITE_NOT_VERIFIED',
+                  error: `Ce compte Google n'a pas accès à la propriété « ${effectiveSiteUrl} » dans Google Search Console.${availableHint} Sélectionnez un domaine vérifié dans la liste ou cliquez sur « Changer de compte Google ».`,
+                  needsReconnect: false,
+                });
+                return;
+              }
+            }
+          } catch {
+            // fall through to host fallback
+          }
+
+          if (mainCall.response.status === 403) {
+            const hostFallback = await postQuery(
+              currentToken,
+              {
+                startDate,
+                endDate,
+                dimensions: ['query', 'page'],
+                rowLimit: 50,
+              },
+              effectiveSiteUrl,
+              'searchconsole',
+            );
+            if (hostFallback.response.ok && !hostFallback.payload.error) {
+              effectiveHost = 'searchconsole';
+              mainCall = hostFallback;
+            }
+          }
         }
+      }
+
+      if (!mainCall.response.ok || mainCall.payload.error) {
         const err = classifyGoogleError(
           mainCall.response.status,
           mainCall.payload.error?.message,
+          effectiveSiteUrl,
         );
+        if (mainCall.response.status === 401 || err.code === 'MISSING_SCOPE') {
+          appendSetCookie(res, makeCookie(GSC_SESSION_COOKIE_NAME, '', 0));
+        }
         sendJson(res, err.status, err);
         return;
       }
@@ -1150,7 +1375,7 @@ export default async function handler(
       }
 
       sendJson(res, 200, {
-        siteUrl,
+        siteUrl: effectiveSiteUrl,
         startDate,
         endDate,
         totalClicks,

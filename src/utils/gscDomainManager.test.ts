@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { GscVerifiedSite } from '../types/audit';
 import {
   addCustomGscSiteToList,
+  findMatchingVerifiedSite,
   normalizeGscPropertyInput,
   reconcileRefreshedGscSites,
 } from './gscDomainManager';
@@ -123,3 +124,28 @@ test('addCustomGscSiteToList inserts unique property and deduplicates existing o
   const deduped = addCustomGscSiteToList(added, 'sc-domain:nouveau-shop.com');
   assert.equal(deduped.length, 2);
 });
+
+test('findMatchingVerifiedSite resolves alternate property formats to the real verified Search Console site', () => {
+  const verified: GscVerifiedSite[] = [
+    {
+      siteUrl: 'sc-domain:maison-atelier.com',
+      permissionLevel: 'siteOwner',
+      displayLabel: 'maison-atelier.com (Propriété de domaine)',
+    },
+    {
+      siteUrl: 'https://www.boutique-nord.com/',
+      permissionLevel: 'siteFullUser',
+      displayLabel: 'https://www.boutique-nord.com',
+    },
+  ];
+
+  const match1 = findMatchingVerifiedSite(verified, 'https://maison-atelier.com/');
+  assert.equal(match1?.siteUrl, 'sc-domain:maison-atelier.com');
+
+  const match2 = findMatchingVerifiedSite(verified, 'https://boutique-nord.com/');
+  assert.equal(match2?.siteUrl, 'https://www.boutique-nord.com/');
+
+  const noMatch = findMatchingVerifiedSite(verified, 'https://autre-inconnu.com/');
+  assert.equal(noMatch, null);
+});
+

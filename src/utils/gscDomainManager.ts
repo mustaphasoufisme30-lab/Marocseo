@@ -122,6 +122,31 @@ export function normalizeGscPropertyInput(
   }
 }
 
+export function findMatchingVerifiedSite(
+  existingSites: GscVerifiedSite[],
+  requestedSiteUrl: string,
+): GscVerifiedSite | null {
+  const trimmed = requestedSiteUrl.trim();
+  if (!trimmed) return null;
+
+  const exact = existingSites.find((site) => site.siteUrl === trimmed);
+  if (exact) return exact;
+
+  const targetHost = extractDomainFromSiteUrl(trimmed);
+  if (!targetHost) return null;
+
+  const sameHost = existingSites.filter(
+    (site) => extractDomainFromSiteUrl(site.siteUrl) === targetHost,
+  );
+  if (sameHost.length === 0) return null;
+
+  return (
+    sameHost.find((site) => site.siteUrl.startsWith('sc-domain:')) ??
+    sameHost.find((site) => site.siteUrl.startsWith('https://')) ??
+    sameHost[0]
+  );
+}
+
 export function addCustomGscSiteToList(
   existingSites: GscVerifiedSite[],
   siteUrl: string,

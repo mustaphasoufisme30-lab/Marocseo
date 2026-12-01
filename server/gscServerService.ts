@@ -11,6 +11,8 @@ export const GOOGLE_OAUTH_REVOKE_ENDPOINT =
   'https://oauth2.googleapis.com/revoke';
 export const GSC_WEBMASTERS_SITES_ENDPOINT =
   'https://www.googleapis.com/webmasters/v3/sites';
+export const GSC_SEARCHCONSOLE_SITES_ENDPOINT =
+  'https://searchconsole.googleapis.com/webmasters/v3/sites';
 
 export const GSC_SESSION_COOKIE_NAME = 'marocseo_gsc_session';
 export const GSC_STATE_COOKIE_NAME = 'marocseo_gsc_oauth_state';
@@ -409,6 +411,7 @@ export function buildGoogleOAuthAuthorizationUrl(params: {
   clientId: string;
   redirectUri: string;
   state: string;
+  selectAccount?: boolean;
 }): string {
   const search = new URLSearchParams({
     client_id: params.clientId,
@@ -416,7 +419,7 @@ export function buildGoogleOAuthAuthorizationUrl(params: {
     response_type: 'code',
     scope: GSC_OAUTH_SCOPE,
     access_type: 'offline',
-    prompt: 'consent',
+    prompt: params.selectAccount ? 'select_account consent' : 'consent',
     include_granted_scopes: 'true',
     state: params.state,
   });
@@ -618,16 +621,82 @@ export function isValidIsoDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value.trim());
 }
 
-export function buildWebmastersAnalyticsEndpoint(siteUrl: string): string {
-  return `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(
-    siteUrl.trim(),
-  )}/searchAnalytics/query`;
+export function buildWebmastersAnalyticsEndpoint(
+  siteUrl: string,
+  host: 'webmasters' | 'searchconsole' = 'webmasters',
+): string {
+  const base =
+    host === 'searchconsole'
+      ? 'https://searchconsole.googleapis.com/webmasters/v3/sites'
+      : 'https://www.googleapis.com/webmasters/v3/sites';
+  return `${base}/${encodeURIComponent(siteUrl.trim())}/searchAnalytics/query`;
+}
+
+export function extractNormalizedGscHostname(siteUrl: string): string {
+  const trimmed = siteUrl.trim();
+  if (trimmed.toLowerCase().startsWith('sc-domain:')) {
+    return trimmed
+      .slice('sc-domain:'.length)
+      .replace(/^www\./i, '')
+      .replace(/\/.*$/, '')
+      .toLowerCase();
+  }
+  try {
+    return new URL(trimmed).hostname.replace(/^www\./i, '').toLowerCase();
+  } catch {
+    return trimmed
+      .replace(/^https?:\/\//i, '')
+      .replace(/^www\./i, '')
+      .split('/')[0]
+      .toLowerCase();
+  }
+}
+
+export function findVerifiedSiteForHostname(
+  sites: GscSiteEntry[],
+  requestedSiteUrl: string,
+): GscSiteEntry | null {
+  const exact = sites.find((s) => s.siteUrl === requestedSiteUrl.trim());
+  if (exact) return exact;
+
+  const targetHost = extractNormalizedGscHostname(requestedSiteUrl);
+  if (!targetHost) return null;
+
+  const sameHostSites = sites.filter(
+    (s) => extractNormalizedGscHostname(s.siteUrl) === targetHost,
+  );
+  if (sameHostSites.length === 0) return null;
+
+  // Prefer sc-domain: property, then https://, then any matching verified property
+  return (
+    sameHostSites.find((s) => s.siteUrl.startsWith('sc-domain:')) ??
+    sameHostSites.find((s) => s.siteUrl.startsWith('https://')) ??
+    sameHostSites[0]
+  );
+}
+
+function isMissingScope403Message(lowerMsg: string): boolean {
+  return (
+    lowerMsg.includes('insufficient authentication scopes') ||
+    lowerMsg.includes('access_token_scope_insufficient') ||
+    lowerMsg.includes('insufficient_scope') ||
+    lowerMsg.includes('request had insufficient authentication scopes')
+  );
+}
+
+function isSitePermission403Message(lowerMsg: string): boolean {
+  return (
+    lowerMsg.includes('does not have sufficient permission for site') ||
+    lowerMsg.includes('sufficient permission for site') ||
+    lowerMsg.includes('forbidden for site')
+  );
 }
 
 function classifyGoogleHttpError(
   status: number,
   apiMessage: string | undefined,
   contextLabel: string,
+  requestedSiteUrl?: string,
 ): { status: number; code: string; error: string; needsReconnect: boolean } {
   const msg = (apiMessage ?? '').trim();
   const lower = msg.toLowerCase();
@@ -660,13 +729,33 @@ function classifyGoogleHttpError(
     };
   }
 
+  if (status === 403 && isMissingScope403Message(lower)) {
+    return {
+      status: 403,
+      code: 'MISSING_SCOPE',
+      error:
+        "Erreur 403 : autorisation Google Search Console (webmasters.readonly) manquante sur cette session. Cliquez sur « Reconnecter Google » et cochez bien la case d'accès Search Console sur l'écran Google.",
+      needsReconnect: true,
+    };
+  }
+
+  if (status === 403 && isSitePermission403Message(lower)) {
+    const label = requestedSiteUrl ? ` « ${requestedSiteUrl} »` : '';
+    return {
+      status: 403,
+      code: 'SITE_NOT_VERIFIED',
+      error: `Ce compte Google n'a pas l'autorisation d'accéder à la propriété${label} dans Google Search Console. Sélectionnez un domaine vérifié dans la liste, validez ce domaine sur search.google.com/search-console ou cliquez sur « Changer de compte Google ».`,
+      needsReconnect: true,
+    };
+  }
+
   if (status === 403) {
     return {
       status: 403,
       code: 'INSUFFICIENT_PERMISSION',
       error: msg
-        ? `Erreur 403 (Accès refusé / scope manquant) : ${msg}`
-        : 'Erreur 403 : Accès refusé ou autorisation webmasters.readonly manquante. Cliquez sur « Reconnecter Google ».',
+        ? `Erreur 403 (Accès refusé) : ${msg}. Cliquez sur « Reconnecter Google » en cochant l'accès Google Search Console ou vérifiez vos droits sur cette propriété.`
+        : 'Erreur 403 : Accès refusé par Google Search Console. Cliquez sur « Reconnecter Google » et cochez la permission Search Console.',
       needsReconnect: true,
     };
   }
@@ -808,11 +897,14 @@ export async function fetchGscSitesServerSide(params: {
   let currentToken = tokenState.accessToken;
   let refreshedSession = tokenState.refreshedSession;
 
-  const callSites = async (token: string) => {
+  const callSites = async (
+    token: string,
+    endpointUrl: string = GSC_WEBMASTERS_SITES_ENDPOINT,
+  ) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), GOOGLE_API_TIMEOUT_MS);
     try {
-      const response = await fetcher(GSC_WEBMASTERS_SITES_ENDPOINT, {
+      const response = await fetcher(endpointUrl, {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -862,6 +954,21 @@ export async function fetchGscSitesServerSide(params: {
       }
     }
 
+    // Fallback to canonical searchconsole.googleapis.com endpoint if legacy www.googleapis.com returns 403
+    if (
+      response.status === 403 &&
+      !isMissingScope403Message((payload.error?.message ?? '').toLowerCase())
+    ) {
+      const fallbackRes = await callSites(
+        currentToken,
+        GSC_SEARCHCONSOLE_SITES_ENDPOINT,
+      );
+      if (fallbackRes.response.ok && !fallbackRes.payload.error) {
+        response = fallbackRes.response;
+        payload = fallbackRes.payload;
+      }
+    }
+
     if (!response.ok || payload.error) {
       const classified = classifyGoogleHttpError(
         response.status,
@@ -871,7 +978,8 @@ export async function fetchGscSitesServerSide(params: {
       return {
         ok: false,
         ...classified,
-        clearCookie: response.status === 401,
+        clearCookie:
+          response.status === 401 || classified.code === 'MISSING_SCOPE',
       };
     }
 
@@ -1162,12 +1270,19 @@ export async function fetchGscAnalyticsServerSide(params: {
 
   let currentToken = tokenState.accessToken;
   let refreshedSession = tokenState.refreshedSession;
-  const endpoint = buildWebmastersAnalyticsEndpoint(params.siteUrl);
+  let effectiveSiteUrl = params.siteUrl.trim();
+  let effectiveHost: 'webmasters' | 'searchconsole' = 'webmasters';
 
   const postAnalytics = async (
     token: string,
     bodyPayload: Record<string, unknown>,
+    siteUrlOverride: string = effectiveSiteUrl,
+    hostOverride: 'webmasters' | 'searchconsole' = effectiveHost,
   ) => {
+    const endpoint = buildWebmastersAnalyticsEndpoint(
+      siteUrlOverride,
+      hostOverride,
+    );
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), GOOGLE_API_TIMEOUT_MS);
     try {
@@ -1232,16 +1347,96 @@ export async function fetchGscAnalyticsServerSide(params: {
       }
     }
 
+    // Smart 403 recovery:
+    // 1) If Google says user doesn't have permission for this exact siteUrl format
+    //    (e.g. https://site.com/ vs sc-domain:site.com or https://www.site.com/),
+    //    fetch the user's verified sites and auto-retry with the matching verified property.
+    // 2) Otherwise try the canonical searchconsole.googleapis.com host.
+    if (mainCall.response.status === 403) {
+      const rawMsgLower = (mainCall.payload.error?.message ?? '').toLowerCase();
+
+      if (!isMissingScope403Message(rawMsgLower)) {
+        const sitesProbe = await fetchGscSitesServerSide({
+          session: refreshedSession ?? tokenState.activeSession,
+          bearerToken: params.bearerToken ?? currentToken,
+          config,
+          fetchImpl: fetcher,
+          nowMs,
+        });
+
+        if (sitesProbe.ok) {
+          const matchedSite = findVerifiedSiteForHostname(
+            sitesProbe.sites,
+            effectiveSiteUrl,
+          );
+          if (matchedSite && matchedSite.siteUrl !== effectiveSiteUrl) {
+            const retried = await postAnalytics(
+              currentToken,
+              {
+                startDate: params.startDate,
+                endDate: params.endDate,
+                dimensions: ['query', 'page'],
+                rowLimit: 50,
+              },
+              matchedSite.siteUrl,
+              'webmasters',
+            );
+            if (retried.response.ok && !retried.payload.error) {
+              effectiveSiteUrl = matchedSite.siteUrl;
+              mainCall = retried;
+            }
+          } else if (!matchedSite) {
+            const availablePreview = sitesProbe.sites
+              .slice(0, 3)
+              .map((s) => s.siteUrl)
+              .join(', ');
+            const availableHint = availablePreview
+              ? ` Propriétés disponibles sur ce compte : ${availablePreview}.`
+              : '';
+            return {
+              ok: false,
+              status: 403,
+              code: 'SITE_NOT_VERIFIED',
+              error: `Ce compte Google n'a pas accès à la propriété « ${effectiveSiteUrl} » dans Google Search Console.${availableHint} Sélectionnez un domaine vérifié dans la liste ou cliquez sur « Changer de compte Google ».`,
+              needsReconnect: false,
+            };
+          }
+        }
+
+        // Fallback to searchconsole.googleapis.com host if still 403
+        if (mainCall.response.status === 403) {
+          const hostFallback = await postAnalytics(
+            currentToken,
+            {
+              startDate: params.startDate,
+              endDate: params.endDate,
+              dimensions: ['query', 'page'],
+              rowLimit: 50,
+            },
+            effectiveSiteUrl,
+            'searchconsole',
+          );
+          if (hostFallback.response.ok && !hostFallback.payload.error) {
+            effectiveHost = 'searchconsole';
+            mainCall = hostFallback;
+          }
+        }
+      }
+    }
+
     if (!mainCall.response.ok || mainCall.payload.error) {
       const classified = classifyGoogleHttpError(
         mainCall.response.status,
         mainCall.payload.error?.message,
         'lors du chargement des données Search Console',
+        effectiveSiteUrl,
       );
       return {
         ok: false,
         ...classified,
-        clearCookie: mainCall.response.status === 401,
+        clearCookie:
+          mainCall.response.status === 401 ||
+          classified.code === 'MISSING_SCOPE',
       };
     }
 
@@ -1264,7 +1459,7 @@ export async function fetchGscAnalyticsServerSide(params: {
     }
 
     const analytics = buildGscAnalyticsFromRows({
-      siteUrl: params.siteUrl.trim(),
+      siteUrl: effectiveSiteUrl,
       startDate: params.startDate,
       endDate: params.endDate,
       queryPageRawRows: Array.isArray(mainCall.payload.rows)

@@ -203,10 +203,12 @@ async function startServer() {
 
     const state = generateOAuthState();
     const redirectUri = resolveGscRedirectUri(req.headers);
+    const selectAccount = req.query.select_account === '1';
     const url = buildGoogleOAuthAuthorizationUrl({
       clientId: config.clientId,
       redirectUri,
       state,
+      selectAccount,
     });
 
     res.append('Set-Cookie', buildOAuthStateCookieHeader(state, req.headers));
@@ -279,7 +281,9 @@ async function startServer() {
     const existing = decryptGscSession(cookies[GSC_SESSION_COOKIE_NAME]);
     const finalSession = {
       ...exchanged.session,
-      refreshToken: exchanged.session.refreshToken || existing?.refreshToken,
+      refreshToken:
+        exchanged.session.refreshToken ||
+        (existing?.scope?.includes('webmasters') ? existing.refreshToken : undefined),
     };
 
     res.append('Set-Cookie', buildSessionCookieHeader(finalSession, req.headers));
@@ -297,9 +301,16 @@ async function startServer() {
       return;
     }
 
+    const hasValidScope =
+      !session.scope || session.scope.includes('webmasters');
     const isUsable =
-      session.expiresAt > Date.now() + 60_000 ||
-      Boolean(session.refreshToken && config.oauthCodeFlowConfigured);
+      hasValidScope &&
+      (session.expiresAt > Date.now() + 60_000 ||
+        Boolean(session.refreshToken && config.oauthCodeFlowConfigured));
+
+    if (!hasValidScope) {
+      res.append('Set-Cookie', buildClearSessionCookieHeader(req.headers));
+    }
 
     res.status(200).json({
       connected: isUsable,
