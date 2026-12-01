@@ -50,15 +50,35 @@ test('applyDocumentLanguage updates dir and lang attributes for RTL/LTR', () => 
   assert.equal(getDirectionForLanguage('fr'), 'ltr');
 });
 
-test('translations dictionary contains complete fr and ar sections', () => {
+test('translations dictionary contains complete fr and ar sections without Maroc branding', () => {
   assert.ok(translations.fr.hero.submitButton.length > 0);
   assert.ok(translations.ar.hero.submitButton.length > 0);
+  assert.ok(translations.fr.hero.proLockedHint.length > 0);
+  assert.ok(translations.ar.hero.proLockedHint.length > 0);
+  assert.ok(translations.fr.hero.proUnlockCta.length > 0);
+  assert.ok(translations.ar.hero.proUnlockCta.length > 0);
   assert.ok(translations.fr.paywall.verifyButton.length > 0);
   assert.ok(translations.ar.paywall.verifyButton.length > 0);
   assert.equal(translations.fr.paywall.benefits.length, 3);
   assert.equal(translations.ar.paywall.benefits.length, 3);
   assert.equal(translations.fr.hero.progressSteps.length, 3);
   assert.equal(translations.ar.hero.progressSteps.length, 3);
+
+  const collectStrings = (value: unknown): string[] => {
+    if (typeof value === 'string') return [value];
+    if (Array.isArray(value)) return value.flatMap(collectStrings);
+    if (value && typeof value === 'object') {
+      return Object.values(value).flatMap(collectStrings);
+    }
+    return [];
+  };
+
+  const allUiStrings = [
+    ...collectStrings(translations.fr),
+    ...collectStrings(translations.ar),
+  ].join('\n');
+
+  assert.equal(/maroc|المغرب/i.test(allUiStrings), false);
 });
 
 test('dynamic translators map SEO checks, pillars, vitals, and opportunities to Arabic while keeping technical tokens', () => {

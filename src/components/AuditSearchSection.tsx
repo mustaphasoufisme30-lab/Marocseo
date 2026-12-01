@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, Globe, Loader2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Crown, Globe, Loader2, Lock } from 'lucide-react';
 import { type FormEvent, type RefObject, useEffect, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { PRESET_STORES } from '../utils/auditEngine';
@@ -7,22 +7,26 @@ interface AuditSearchSectionProps {
   inputUrl: string;
   errorMessage: string | null;
   isAuditing: boolean;
+  isPro: boolean;
   currentDomain: string;
   inputRef: RefObject<HTMLInputElement | null>;
   onInputChange: (value: string) => void;
   onSubmitAudit: (e: FormEvent) => void;
   onSelectPreset: (url: string) => void;
+  onOpenPaywall: () => void;
 }
 
 export function AuditSearchSection({
   inputUrl,
   errorMessage,
   isAuditing,
+  isPro,
   currentDomain,
   inputRef,
   onInputChange,
   onSubmitAudit,
   onSelectPreset,
+  onOpenPaywall,
 }: AuditSearchSectionProps) {
   const { t } = useLanguage();
   const [activeStepIdx, setActiveStepIdx] = useState(0);
@@ -45,6 +49,7 @@ export function AuditSearchSection({
 
   const progressSteps = t.hero.progressSteps;
   const progressPct = activeStepIdx === 0 ? 32 : activeStepIdx === 1 ? 68 : 92;
+  const isSubmitDisabled = !isPro || isAuditing;
 
   return (
     <section
@@ -99,20 +104,38 @@ export function AuditSearchSection({
                 value={inputUrl}
                 onChange={(e) => onInputChange(e.target.value)}
                 aria-invalid={errorMessage ? 'true' : 'false'}
-                aria-describedby={errorMessage ? 'store-url-error' : undefined}
+                aria-describedby={
+                  errorMessage
+                    ? 'store-url-error'
+                    : !isPro
+                      ? 'pro-audit-lock-hint'
+                      : undefined
+                }
                 className="h-12 w-full rounded-xl bg-transparent pl-11 pr-4 text-left font-mono text-sm text-slate-950 placeholder:font-sans placeholder:text-slate-400 focus:outline-none sm:h-[50px] sm:text-[15px]"
               />
             </div>
 
             <button
               type="submit"
-              disabled={isAuditing}
-              className="inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-semibold text-white shadow-sm shadow-emerald-600/25 transition-all duration-150 hover:bg-emerald-700 active:scale-[0.99] disabled:cursor-wait disabled:opacity-80 whitespace-nowrap shrink-0 sm:h-[50px] sm:px-7 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+              data-testid="launch-audit-btn"
+              disabled={isSubmitDisabled}
+              aria-disabled={isSubmitDisabled}
+              title={!isPro ? t.hero.proLockedHint : undefined}
+              className={`inline-flex h-12 items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold transition-all duration-150 whitespace-nowrap shrink-0 sm:h-[50px] sm:px-7 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${
+                !isPro
+                  ? 'cursor-not-allowed border border-slate-200 bg-slate-100 text-slate-400 shadow-none'
+                  : 'cursor-pointer bg-emerald-600 text-white shadow-sm shadow-emerald-600/25 hover:bg-emerald-700 active:scale-[0.99] disabled:cursor-wait disabled:opacity-80'
+              }`}
             >
               {isAuditing ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   <span>{t.hero.auditingButton}</span>
+                </>
+              ) : !isPro ? (
+                <>
+                  <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t.hero.submitButton}</span>
                 </>
               ) : (
                 <>
@@ -125,6 +148,31 @@ export function AuditSearchSection({
               )}
             </button>
           </div>
+
+          {!isPro && (
+            <div
+              id="pro-audit-lock-hint"
+              data-testid="pro-locked-banner"
+              className="mt-3 flex flex-col items-start justify-between gap-2.5 rounded-xl border border-amber-200/90 bg-amber-50/80 px-4 py-3 text-start sm:flex-row sm:items-center"
+            >
+              <p className="flex items-start gap-2 text-xs leading-relaxed font-medium text-amber-950 sm:items-center sm:text-[13px]">
+                <Lock
+                  className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 sm:mt-0"
+                  aria-hidden="true"
+                />
+                <span>{t.hero.proLockedHint}</span>
+              </p>
+              <button
+                type="button"
+                data-testid="hero-activate-pro-btn"
+                onClick={onOpenPaywall}
+                className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 shadow-2xs transition-colors hover:bg-amber-400 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500"
+              >
+                <Crown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{t.hero.proUnlockCta}</span>
+              </button>
+            </div>
+          )}
 
           {errorMessage && (
             <p

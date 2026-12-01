@@ -74,10 +74,10 @@ export function applyDocumentLanguage(
 export const translations = {
   fr: {
     brand: {
-      homeAria: 'MarocSEO Audit — Accueil',
-      namePart1: 'Maroc',
-      namePart2: 'SEO',
-      namePart3: 'Audit',
+      homeAria: 'SEO Audit Pro — Accueil',
+      namePart1: 'SEO ',
+      namePart2: 'Audit',
+      namePart3: 'Pro',
     },
     nav: {
       ariaLabel: 'Navigation principale',
@@ -100,20 +100,23 @@ export const translations = {
     hero: {
       titlePrefix: "L'audit SEO & Vitesse pensé pour le ",
       titleHighlightMain: 'E-commerce',
-      titleHighlightSuffix: ' au Maroc',
+      titleHighlightSuffix: '',
       subtitle:
-        'Analysez vos balises produit en devise MAD, votre ciblage bilingue FR/AR, la vitesse Mobile 4G et vos performances Google Search Console en un seul tableau de bord.',
+        'Analysez vos balises produit, votre ciblage multilingue FR/AR, la vitesse Mobile 4G et vos performances Google Search Console en un seul tableau de bord.',
       inputLabel: 'URL de la boutique en ligne à auditer',
       inputPlaceholder: 'https://www.votre-boutique.com',
       submitButton: "Lancer l'audit",
       auditingButton: 'Analyse en cours…',
+      proLockedHint:
+        "Mode aperçu : activez le mode Pro pour activer le bouton « Lancer l'audit » et analyser vos boutiques.",
+      proUnlockCta: 'Activer le mode Pro',
       progressSteps: [
-        'Exploration HTML, balises MAD & FR/AR',
+        'Exploration HTML, balises & FR/AR',
         'Mesure Google PageSpeed Mobile 4G',
         'Calcul du score SEO & recommandations',
       ],
       stepCounter: (current: number, total: number) => `Étape ${current}/${total}`,
-      capCurrency: 'Devise MAD & Schema Product',
+      capCurrency: 'Schema Product & Devises ISO',
       capBilingual: 'Ciblage FR/AR',
       capMobile: 'Vitesse Mobile 4G',
       testStoreLabel: 'Boutique de test :',
@@ -375,7 +378,7 @@ export const translations = {
     paywall: {
       proRequiredBadge: 'Version Pro requise',
       upgradeBadge: 'Version Pro · Accès illimité',
-      title: 'Débloquez MarocSEO Audit Pro',
+      title: 'Débloquez SEO Audit Pro',
       descProRequired:
         "Vous consultez actuellement l'audit de démonstration de la boutique de test. Passez à la Version Pro pour auditer vos propres boutiques e-commerce en illimité.",
       descUpgrade:
@@ -415,8 +418,8 @@ export const translations = {
       gscReady: 'Google Search Console OAuth 2.0 prêt',
     },
     footer: {
-      brand: 'MarocSEO Audit',
-      madeFor: 'Conçu pour les e-commerçants au Maroc',
+      brand: 'SEO Audit Pro',
+      madeFor: 'Conçu pour les boutiques e-commerce',
       copyright: 'copyright@Mahfoudigital 2026',
       legalAria: 'Liens légaux',
       privacy: 'Politique de confidentialité',
@@ -437,7 +440,7 @@ export const translations = {
       privacySubtitle:
         "Transparence complète sur la gestion des URLs auditées, l'accès en lecture seule à Google Search Console et la conformité avec les exigences Google API Limited Use.",
       termsSubtitle:
-        "Règles d'utilisation de MarocSEO Audit, cadre des intégrations Google PageSpeed Insights et Search Console, et responsabilités respectives.",
+        "Règles d'utilisation de SEO Audit Pro, cadre des intégrations Google PageSpeed Insights et Search Console, et responsabilités respectives.",
       metaOauthLabel: 'Accès Google OAuth',
       metaOauthPrivacy: 'Lecture seule (webmasters.readonly)',
       metaOauthTerms: 'Facultatif et révocable',
@@ -447,18 +450,18 @@ export const translations = {
       metaContactLabel: 'Contact éditeur',
     },
     routeTitles: {
-      home: 'MarocSEO Audit — Audit SEO & Vitesse E-commerce',
-      privacy: 'Politique de confidentialité — MarocSEO Audit',
-      terms: "Conditions d'utilisation — MarocSEO Audit",
+      home: 'SEO Audit Pro — Audit SEO & Vitesse E-commerce',
+      privacy: 'Politique de confidentialité — SEO Audit Pro',
+      terms: "Conditions d'utilisation — SEO Audit Pro",
     } as Record<AppRoute, string>,
   },
 
   ar: {
     brand: {
-      homeAria: 'MarocSEO Audit — الصفحة الرئيسية',
-      namePart1: 'Maroc',
-      namePart2: 'SEO',
-      namePart3: 'Audit',
+      homeAria: 'SEO Audit Pro — الصفحة الرئيسية',
+      namePart1: 'SEO ',
+      namePart2: 'Audit',
+      namePart3: 'Pro',
     },
     nav: {
       ariaLabel: 'التنقل الرئيسي',
@@ -480,20 +483,23 @@ export const translations = {
     hero: {
       titlePrefix: 'فحص SEO وسرعة الأداء المصمم خصيصاً ',
       titleHighlightMain: 'للتجارة الإلكترونية',
-      titleHighlightSuffix: ' في المغرب',
+      titleHighlightSuffix: '',
       subtitle:
-        'حلّل وسوم المنتجات بعملة MAD، والاستهداف ثنائي اللغة FR/AR، وسرعة الهاتف 4G، وأداء Google Search Console في لوحة تحكم واحدة.',
+        'حلّل وسوم المنتجات، والاستهداف متعدد اللغات FR/AR، وسرعة الهاتف 4G، وأداء Google Search Console في لوحة تحكم واحدة.',
       inputLabel: 'رابط المتجر الإلكتروني المراد فحصه',
       inputPlaceholder: 'https://www.your-store.com',
       submitButton: 'بدء الفحص',
       auditingButton: 'جارٍ التحليل…',
+      proLockedHint:
+        'وضع المعاينة: فعّل وضع Pro لتفعيل زر « بدء الفحص » وتحليل متاجرك الإلكترونية.',
+      proUnlockCta: 'تفعيل وضع Pro',
       progressSteps: [
-        'فحص كود HTML ووسوم MAD و FR/AR',
+        'فحص كود HTML والوسوم و FR/AR',
         'قياس سرعة Google PageSpeed على شبكة 4G',
         'حساب تقييم SEO وإعداد التوصيات',
       ],
       stepCounter: (current: number, total: number) => `الخطوة ${current}/${total}`,
-      capCurrency: 'عملة MAD و Schema Product',
+      capCurrency: 'Schema Product والعملات ISO',
       capBilingual: 'استهداف FR/AR',
       capMobile: 'سرعة الهاتف 4G',
       testStoreLabel: 'متجر تجريبي:',
@@ -752,7 +758,7 @@ export const translations = {
     paywall: {
       proRequiredBadge: 'نسخة Pro مطلوبة',
       upgradeBadge: 'النسخة الاحترافية · وصول غير محدود',
-      title: 'فعّل نسخة MarocSEO Audit Pro',
+      title: 'فعّل نسخة SEO Audit Pro',
       descProRequired:
         'أنت تشاهد حالياً فحص المتجر التجريبي. انتقل إلى نسخة Pro لإطلاق فحوصات كاملة على متاجرك الإلكترونية الخاصة بدون حدود.',
       descUpgrade:
@@ -792,8 +798,8 @@ export const translations = {
       gscReady: 'Google Search Console OAuth 2.0 جاهز',
     },
     footer: {
-      brand: 'MarocSEO Audit',
-      madeFor: 'صُمم خصيصاً للمتاجر الإلكترونية في المغرب',
+      brand: 'SEO Audit Pro',
+      madeFor: 'صُمم خصيصاً للمتاجر الإلكترونية',
       copyright: 'copyright@Mahfoudigital 2026',
       legalAria: 'الروابط القانونية',
       privacy: 'سياسة الخصوصية',
@@ -814,7 +820,7 @@ export const translations = {
       privacySubtitle:
         'شفافية كاملة حول معالجة الروابط المفحوصة، والوصول للقراءة فقط إلى Google Search Console، والالتزام بسياسة Google API Limited Use.',
       termsSubtitle:
-        'قواعد استخدام MarocSEO Audit وإطار تكامل Google PageSpeed Insights و Search Console والمسؤوليات المتبادلة.',
+        'قواعد استخدام SEO Audit Pro وإطار تكامل Google PageSpeed Insights و Search Console والمسؤوليات المتبادلة.',
       metaOauthLabel: 'صلاحية Google OAuth',
       metaOauthPrivacy: 'قراءة فقط (webmasters.readonly)',
       metaOauthTerms: 'اختيارية وقابلة للإلغاء',
@@ -824,9 +830,9 @@ export const translations = {
       metaContactLabel: 'التواصل مع الإدارة',
     },
     routeTitles: {
-      home: 'MarocSEO Audit — فحص SEO وسرعة المتاجر الإلكترونية',
-      privacy: 'سياسة الخصوصية — MarocSEO Audit',
-      terms: 'شروط الاستخدام — MarocSEO Audit',
+      home: 'SEO Audit Pro — فحص SEO وسرعة المتاجر الإلكترونية',
+      privacy: 'سياسة الخصوصية — SEO Audit Pro',
+      terms: 'شروط الاستخدام — SEO Audit Pro',
     } as Record<AppRoute, string>,
   },
 } as const;

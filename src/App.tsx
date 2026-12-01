@@ -710,6 +710,10 @@ export default function App() {
   };
 
   const handleRetryHtmlAudit = async () => {
+    if (!canRunAudit(proState)) {
+      handleOpenPaywall('pro_required');
+      return;
+    }
     setIsRetryingHtml(true);
     const seoHtmlResult = await runSeoHtmlAudit(report.url);
     const retryNowIso = new Date().toISOString();
@@ -743,6 +747,10 @@ export default function App() {
   };
 
   const handleRequestPageSpeedStrategy = async (strategy: DeviceStrategy) => {
+    if (!canRunAudit(proState)) {
+      handleOpenPaywall('pro_required');
+      return;
+    }
     setLoadingPageSpeedStrategy(strategy);
     const res = await fetchPageSpeedStrategy(report.url, strategy);
     setLoadingPageSpeedStrategy(null);
@@ -771,6 +779,10 @@ export default function App() {
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (!canRunAudit(proState)) {
+      handleOpenPaywall('pro_required');
+      return;
+    }
     void runAuditForUrl(inputUrl);
   };
 
@@ -913,6 +925,7 @@ export default function App() {
           inputUrl={inputUrl}
           errorMessage={urlError}
           isAuditing={isAuditing}
+          isPro={proState.isPro}
           currentDomain={report.domain}
           inputRef={searchInputRef}
           onInputChange={(val) => {
@@ -921,6 +934,7 @@ export default function App() {
           }}
           onSubmitAudit={handleFormSubmit}
           onSelectPreset={handleSelectPreset}
+          onOpenPaywall={() => handleOpenPaywall('pro_required')}
         />
 
         {/* Results Dashboard Section */}
